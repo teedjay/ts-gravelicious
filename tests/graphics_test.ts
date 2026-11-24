@@ -145,6 +145,7 @@ Deno.test("poses point, lean and spin the right way", () => {
     offsetY: 0,
     offsetZ: 0,
     spin: 0,
+    turn: 0,
     tilt: 0,
     scale: 1,
   };
@@ -159,6 +160,7 @@ Deno.test("poses point, lean and spin the right way", () => {
     "positive pitch lifts the nose",
   );
   assert(at({ roll: -0.5 }, [0, 1, 0])[0] > 0, "negative roll leans right");
+  assert(at({ turn: -0.5 }, [0, 0, -1])[0] > 0, "negative turn looks right");
   assert(at({ tilt: 0.5 }, [0, -1, 0])[0] > 0, "tilt moves the end right");
   assert(at({ spin: -0.5 }, [0, 1, 0])[2] < 0, "negative spin rolls forward");
   assertNear(at({ offsetY: 2, spin: 1 }, [0, 0, 0])[1], 2);

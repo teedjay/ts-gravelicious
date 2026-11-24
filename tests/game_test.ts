@@ -387,6 +387,40 @@ Deno.test("after the finish the camera circles smoothly from left to right", () 
   assert(ride.speed === 0 && leftmost < -2.5 && side > 2.5);
 });
 
+Deno.test("at the stop the left foot is on the ground and the face to the camera", () => {
+  const level = createLevel(1);
+  const frameOf = createFramer(level);
+  let ride = startRide(level);
+  while (!ride.finished) {
+    ride = advance(ride, autopilot(ride, level), level, DT);
+  }
+  ride = run(ride, level, IDLE, 9);
+  const { poses, camera } = frameOf(ride, 0);
+  const point = (
+    name: (typeof BODY_PARTS)[number],
+    x: number,
+    y: number,
+    z: number,
+  ) => {
+    const m: Mat4 = new Float32Array(16);
+    model(m, poses[6 + BODY_PARTS.indexOf(name)]!);
+    return [0, 1, 2].map((i) =>
+      m[i]! * x + m[4 + i]! * y + m[8 + i]! * z + m[12 + i]!
+    );
+  };
+  const foot = point("shinLeft", 0, -LEG, 0);
+  const height = foot[1]! - level.groundAt(foot[0]!, -foot[2]!);
+  assert(height > 0 && height < 0.14, `Ankle ${height} m above the ground`);
+  const head = point("head", 0, 0.1, 0);
+  const nose = point("head", 0, 0.1, -1);
+  const look = Math.atan2(nose[0]! - head[0]!, nose[2]! - head[2]!);
+  const wanted = Math.atan2(camera.x - head[0]!, camera.z - head[2]!);
+  const off = Math.abs(
+    Math.atan2(Math.sin(look - wanted), Math.cos(look - wanted)),
+  );
+  assert(off < 0.2, `Looks ${off} rad past the camera`);
+});
+
 Deno.test("holding jump jumps once and lands again", () => {
   const level = createLevel(1);
   let ride = run(startRide(level), level, { ...IDLE, easy: true }, 1);

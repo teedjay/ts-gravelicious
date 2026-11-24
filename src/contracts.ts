@@ -85,6 +85,7 @@ export interface Pose {
   readonly offsetY: number;
   readonly offsetZ: number;
   readonly spin: number;
+  readonly turn: number; // around the bike's up axis, applied after the spin
   readonly tilt: number; // sideways, applied before the spin
   readonly scale: number; // 0 hides the part
 }

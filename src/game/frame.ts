@@ -10,7 +10,7 @@ import {
   WHEEL_BASE,
   WHEEL_RADIUS,
 } from "../contracts.ts";
-import { poseBody, rock } from "./body.ts";
+import { PHOTO_ANGLE, poseBody, restLean, rock } from "./body.ts";
 import { createRandom } from "./random.ts";
 import { type Ride, STOP_SECONDS } from "./ride.ts";
 
@@ -27,13 +27,14 @@ const pose = (): Mutable<Pose> => ({
   offsetY: 0,
   offsetZ: 0,
   spin: 0,
+  turn: 0,
   tilt: 0,
   scale: 1,
 });
 
 const SWING_ANGLE = 15 * Math.PI / 180; // around the rider, in a turn
 const ORBIT_START = 1; // seconds after the finish; ends as the rider stops
-const ORBIT_ANGLE = 4.1; // radians from behind; left is 1.6, front 3.1, right 4.7
+const ORBIT_ANGLE = Math.PI + PHOTO_ANGLE; // from behind, around the left and front
 
 /** Smooth from 0 to 1, with a soft start and stop. */
 const ease = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
@@ -158,7 +159,8 @@ export function createFramer(
     last.time = ride.time;
     last.landings = ride.landings;
 
-    const roll = -ride.lean * Math.min(0.75, ride.speed * 0.04);
+    const rest = restLean(ride);
+    const roll = rest - ride.lean * Math.min(0.75, ride.speed * 0.04);
     const sway = rock(ride);
     const place = (part: typeof shadow, partRoll: number) => {
       part.x = ride.x;
@@ -170,7 +172,7 @@ export function createFramer(
     };
     for (const part of bike) place(part, roll + sway);
     // Torso and head lean against the rocking bike that the limbs hold on to.
-    const twist = -1.35 * sway;
+    const twist = -1.35 * sway - 0.4 * rest;
     for (let i = 0; i < body.length; i++) {
       place(body[i]!, roll + sway + (i < 2 ? twist : 0));
     }

@@ -7,7 +7,7 @@ import {
   type Pose,
   TORSO,
 } from "../contracts.ts";
-import type { Ride } from "./ride.ts";
+import { type Ride, STOP_SECONDS } from "./ride.ts";
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 export type BodyPose = Mutable<Pose>;
@@ -20,6 +20,20 @@ const FOOT_X = 0.16;
 const HAND_Y = 1.07;
 const HAND_Z = -0.42;
 const ANKLE = 0.07; // above the pedal
+
+/** The finish camera ends this far to the right of straight ahead. */
+export const PHOTO_ANGLE = 0.96;
+const PHOTO_SECONDS = 1.2;
+
+/** 0..1, from celebrating to the photo pose, which starts at the full stop. */
+export function photo(ride: Ride): number {
+  const t = (ride.afterFinish - STOP_SECONDS) / PHOTO_SECONDS;
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+}
+
+/** The bike leans onto the left foot. */
+export const restLean = (ride: Ride): number => 0.14 * photo(ride);
 
 /** How far the bike rocks from side to side under a sprinting rider. */
 export const rock = (ride: Ride): number =>
@@ -111,33 +125,44 @@ export function poseBody(
     !upperL || !foreR || !foreL
   ) return;
 
+  const still = photo(ride);
   // Two power strokes per turn of the crank make the whole body work.
   const stroke = Math.sin(2 * ride.crank);
   const stand = effort * (1 - 0.75 * tuck); // out of the saddle
-  const hipY = 1.02 + 0.09 * stand + 0.07 * float - 0.05 * tuck -
+  const hipY = 1.02 - 0.05 * still + 0.09 * stand + 0.07 * float - 0.05 * tuck -
     0.16 * impact + 0.025 * stand * stroke;
-  const hipZ = 0.24 - 0.17 * stand + 0.07 * tuck + 0.1 * brace + 0.06 * float;
+  const hipZ = 0.24 - 0.12 * still - 0.17 * stand + 0.07 * tuck + 0.1 * brace +
+    0.06 * float;
   const bent = 0.7 + 0.28 * effort + 0.5 * tuck + 0.25 * impact -
     0.2 * brace - 0.1 * float + 0.07 * effort * stroke;
   const lean = Math.min(bent, 1.42) * (1 - joy) +
     (0.05 + 0.9 * ride.pitch) * joy;
+  // For the photo the chest turns halfway to the camera, and the head all the way.
+  const toCamera = -(PHOTO_ANGLE + ride.camHeading - ride.heading) * still;
+  const turn = 0.6 * toCamera;
+  const sinTurn = Math.sin(turn), cosTurn = Math.cos(turn);
   const shoulderY = hipY + Math.cos(lean) * TORSO;
-  const shoulderZ = hipZ - Math.sin(lean) * TORSO;
+  const reachZ = -Math.sin(lean) * TORSO;
+  const neckX = reachZ * sinTurn;
+  const shoulderZ = hipZ + reachZ * cosTurn;
   torso.offsetY = hipY;
   torso.offsetZ = hipZ;
   torso.spin = -lean;
+  torso.turn = turn;
+  head.offsetX = neckX;
+  head.turn = toCamera;
   head.offsetY = shoulderY + 0.03;
   head.offsetZ = shoulderZ - 0.03;
-  head.spin = 0.12 + 0.15 * tuck - 0.08 * effort * stroke + 0.15 * joy; // eyes on the road
+  head.spin = 0.12 + 0.15 * tuck - 0.08 * effort * stroke +
+    0.15 * joy * (1 - still); // eyes on the road
 
   const squash = 0.07 * impact; // the frame gives way
   const footY = CRANK_LENGTH * Math.cos(ride.crank);
   const footZ = -CRANK_LENGTH * Math.sin(ride.crank);
   const ankle = CRANK_HEIGHT + ANKLE - squash;
   const sin = Math.sin(twist), cos = Math.cos(twist);
-  const pump = 0.08 * Math.sin(ride.afterFinish * 8); // celebrating
-  const handY = HAND_Y - squash + joy * (shoulderY + 0.5 + pump - HAND_Y);
-  const handZ = HAND_Z + joy * (shoulderZ - 0.12 - HAND_Z);
+  const pump = 0.08 * (1 - 0.8 * still) * Math.sin(ride.afterFinish * 8); // celebrating
+  const handY = shoulderY + 0.5 + pump;
   const limbs = (
     side: number,
     thigh: BodyPose,
@@ -146,29 +171,48 @@ export function poseBody(
     fore: BodyPose,
   ) => {
     const hip = side * HIP_X, shoulder = side * SHOULDER_X;
+    const left = side < 0 ? 1 : 0;
+    const onGround = left * still;
+    const footX = side * (FOOT_X + 0.18 * onGround);
+    const pedalY = ankle + side * footY, pedalZ = side * footZ;
+    // The ground rises toward the leaning bike's left side.
+    const groundY = ANKLE - footX * Math.tan(restLean(ride));
     reach(
       thigh,
       shin,
       hip * cos - hipY * sin,
       hip * sin + hipY * cos,
       hipZ,
-      side * FOOT_X,
-      ankle + side * footY,
-      side * footZ,
+      footX,
+      pedalY + (groundY - pedalY) * onGround,
+      pedalZ + (-0.05 - pedalZ) * onGround,
       LEG,
       side * 0.15,
       0.2,
       -1, // knees go forward
     );
+    const armX = neckX + shoulder * cosTurn;
+    const armZ = shoulderZ - shoulder * sinTurn;
+    const fromX = armX * cos - shoulderY * sin;
+    const fromY = armX * sin + shoulderY * cos;
+    // Up in the air, beside the turned head
+    const upX = fromX + side * 0.14 * cosTurn - 0.12 * sinTurn;
+    const upY = handY, upZ = armZ - side * 0.14 * sinTurn - 0.12 * cosTurn;
+    const holdX = side * HAND_X, barY = HAND_Y - squash;
+    const joyX = holdX + (upX - holdX) * joy;
+    const joyY = barY + (upY - barY) * joy;
+    const joyZ = HAND_Z + (upZ - HAND_Z) * joy;
+    // For the photo the left hand rests on the hip.
+    const rest = left * still;
     reach(
       upper,
       fore,
-      shoulder * cos - shoulderY * sin,
-      shoulder * sin + shoulderY * cos,
-      shoulderZ,
-      side * (HAND_X + 0.15 * joy),
-      handY,
-      handZ,
+      fromX,
+      fromY,
+      armZ,
+      joyX + (fromX - 0.08 - joyX) * rest,
+      joyY + (hipY + 0.14 - joyY) * rest,
+      joyZ + (hipZ - 0.02 - joyZ) * rest,
       ARM,
       side * 0.8, // elbows go out, down and back
       -0.5,
