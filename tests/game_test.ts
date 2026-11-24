@@ -33,14 +33,13 @@ function autopilot(
   level: Level,
   pick?: (tracks: Road[]) => Road,
 ): Input {
-  const ahead = 6 + ride.speed * 0.5;
-  const p = ride.p + ahead;
+  const p = ride.p + (5 + ride.speed * 0.35) * Math.cos(ride.heading);
   const tracks = level.roads.filter((r) =>
     r.kind === "track" && p > r.from && p < r.to
   );
   const road = pick && tracks.length > 0 ? pick(tracks) : level.roads[0]!;
-  const error = Math.atan2(road.xAt(p) - ride.x, ahead) - ride.heading;
-  return { ...IDLE, hard: true, left: error < -0.04, right: error > 0.04 };
+  const error = Math.atan2(road.xAt(p) - ride.x, p - ride.p) - ride.heading;
+  return { ...IDLE, hard: true, left: error < -0.07, right: error > 0.07 };
 }
 
 function finish(level: Level, pick?: (tracks: Road[]) => Road) {
@@ -78,7 +77,8 @@ Deno.test("roads stay forward, smooth and mostly downhill over many seeds", () =
       for (let p = Math.max(road.from, 0); p < to; p += 2) {
         const heading = road.headingAt(p);
         assert(Math.abs(heading) < 1.15, `Seed ${seed} turns back at ${p}`);
-        const bend = Math.abs(road.headingAt(p + 2) - heading) / 2;
+        const bend = Math.abs(road.headingAt(p + 2) - heading) / 2 *
+          Math.cos(heading);
         assert(
           bend < 0.06,
           `Seed ${seed} ${road.kind} too sharp at ${p}: ${bend}`,
@@ -221,6 +221,18 @@ Deno.test("steering follows the keys", () => {
   assert(run(moving, level, { ...IDLE, left: true }, 0.5).x < moving.x);
 });
 
+Deno.test("full steering turns much less at high speed than at low speed", () => {
+  const level = createLevel(1);
+  const rate = (speed: number) => {
+    const start: Ride = { ...startRide(level), started: true, speed, steer: 1 };
+    const after = advance(start, { ...IDLE, right: true }, level, DT);
+    return (after.heading - start.heading) / DT;
+  };
+  assert(rate(6) > 2.3, `Slow: ${rate(6)}`);
+  assert(rate(15) < rate(6) * 0.75, `Medium: ${rate(15)}`);
+  assert(rate(26) < rate(6) * 0.45, `Fast: ${rate(26)}`);
+});
+
 Deno.test("letting go straightens up gently, and counter-steering is faster", () => {
   const level = createLevel(1);
   const start = run(startRide(level), level, { ...IDLE, hard: true }, 1);
@@ -313,13 +325,32 @@ Deno.test("the camera moves to the side of the turn, gently, and back behind", (
         DT,
       );
       const now = side(ride);
-      assert(Math.abs(now - last) < 0.06, `Camera jumps ${now - last} m`);
+      assert(Math.abs(now - last) < 0.08, `Camera jumps ${now - last} m`);
       last = now;
       if (i === 39) {
         assert(now * sign > 0.9 && now * sign < 1.5, `Swing ${now}`);
       }
     }
     assert(Math.abs(last) < 0.1, `Still ${last} m aside`);
+  }
+});
+
+Deno.test("long turns swing the camera fully, many times per run", () => {
+  for (let seed = 1; seed <= 5; seed++) {
+    const level = { ...createLevel(seed), obstacles: [] };
+    let ride = startRide(level);
+    let swings = 0;
+    let armed = true;
+    while (!ride.finished && ride.time < 200) {
+      ride = advance(ride, autopilot(ride, level), level, DT);
+      const swing = Math.abs(ride.camSwing);
+      if (armed && swing > 0.9) {
+        swings++;
+        armed = false;
+      }
+      if (swing < 0.4) armed = true;
+    }
+    assert(swings >= 10, `Seed ${seed}: ${swings} full swings`);
   }
 });
 

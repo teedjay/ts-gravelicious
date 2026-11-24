@@ -48,9 +48,13 @@ const SLOPE_PULL = 11; // weak, because the slopes are exaggerated
 const JUMP = 8;
 // Per second. Letting go straightens up gently; steering the other way is quick.
 const STEER_PRESS = 16;
+const STEER_PRESS_FAST = 9;
 const STEER_RELEASE = 3.3;
 /** From the finish line to a full stop. */
 export const STOP_SECONDS = 5.5;
+// Radians per second at full steering when slow; a third of it at high speed.
+const TURN_RATE = 2.8;
+const TURN_SPEED = 19;
 const CONTACT = 0.15; // below this gap the tires still grip
 const MAX_HEADING = 1.3; // never turns back
 
@@ -129,14 +133,16 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
 
   // Steering
   const wanted = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  const fast = clamp((r.speed - 6) / 18, 0, 1);
+  const press = STEER_PRESS + (STEER_PRESS_FAST - STEER_PRESS) * fast;
   const steer = approach(
     r.steer,
     wanted,
-    wanted === 0 ? STEER_RELEASE : STEER_PRESS,
+    wanted === 0 ? STEER_RELEASE : press,
     dt,
   );
   const skid = input.brake && grip && Math.abs(steer) > 0.2 && r.speed > 5;
-  const turn = Math.min(2.8, 36 / Math.max(r.speed, 1)) *
+  const turn = TURN_RATE / (1 + (r.speed / TURN_SPEED) ** 2) *
     Math.min(1, r.speed / 4) * (skid ? 1.6 : 1) * (grip ? 1 : 0.7);
   let heading = r.heading + steer * turn * dt;
   if (wanted === 0 && grip) { // forgiving: gently follows the road
@@ -288,7 +294,7 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
     // Follows the lean, which is already smooth, so it starts and stops softly.
     camSwing: approach(
       r.camSwing,
-      r.lean * Math.min(1, speed / 12),
+      clamp(1.15 * r.lean, -1, 1) * Math.min(1, speed / 12),
       5,
       dt,
     ),

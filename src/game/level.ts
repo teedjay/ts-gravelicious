@@ -1,14 +1,14 @@
 import type { Level, Obstacle, Prop, Road } from "../contracts.ts";
 import { createRandom } from "./random.ts";
 
-const LENGTH = 2500;
+const LENGTH = 2800;
 const FROM = -80;
 const TO = LENGTH + 400;
 const STEP = 2; // meters of p between samples
 const COUNT = (TO - FROM) / STEP + 1;
 const GRAVEL_HALF_WIDTH = 3.5;
 const TRACK_HALF_WIDTH = 1.4;
-const MAX_HEADING = 0.9; // keeps roads moving forward, so they never turn back
+const MAX_HEADING = 1.05; // keeps roads moving forward, so they never turn back
 const RAMP_SIDE = 4; // meters over which a ramp's side falls to the ground
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -69,37 +69,52 @@ export function createLevel(seed: number): Level {
 
   // The base line: bends between the forks, straight through them.
   const headings = new Float64Array(COUNT);
+  const sweepers: { from: number; to: number }[] = [];
   const forks: { from: number; to: number }[] = [];
   {
     let value = 0;
     let p = 20;
-    const turn = (next: number) => {
-      const ease = 18 + Math.abs(next - value) * between(38, 60);
+    const ease = (next: number, length: number, at: (t: number) => number) => {
       for (let i = indexOf(p); i < COUNT; i++) {
-        const t = clamp((pOf(i) - p) / ease, 0, 1);
-        headings[i] = value + (next - value) * smooth(t);
+        headings[i] = at(clamp((pOf(i) - p) / length, 0, 1));
       }
       value = next;
-      p += ease;
+      p += length;
     };
+    const turn = (next: number) => {
+      const from = value;
+      const length = 18 + Math.abs(next - from) * between(38, 60);
+      ease(next, length, (t) => from + (next - from) * smooth(t));
+    };
+    // A long turn with an almost constant radius: along a circle, the sine of
+    // the heading changes evenly with p.
+    const sweep = (next: number) => {
+      const from = Math.sin(value), to = Math.sin(next);
+      const length = Math.abs(to - from) * between(29, 34);
+      ease(
+        next,
+        length,
+        (t) => Math.asin(from + (to - from) * (0.75 * t + 0.25 * smooth(t))),
+      );
+    };
+    const sweeps = (count: number) => {
+      const from = p;
+      let side = value > 0.1 ? -1 : value < -0.1 ? 1 : random() < 0.5 ? -1 : 1;
+      for (let i = 0; i < count; i++) {
+        sweep(side * between(0.85, MAX_HEADING));
+        side = -side;
+      }
+      sweep(between(-0.2, 0.2));
+      sweepers.push({ from, to: p });
+    };
+    turn(between(-0.3, 0.3));
     while (p < LENGTH - 600) {
-      const side = value > 0.1
-        ? -1
-        : value < -0.1
-        ? 1
-        : random() < 0.5
-        ? -1
-        : 1;
-      turn(side * between(0.35, MAX_HEADING));
-      turn(between(-0.3, 0.3));
+      sweeps(random() < 0.5 ? 2 : 3);
       const length = between(250, 320);
       forks.push({ from: p, to: p + length });
       p += length + between(0, 15);
     }
-    while (p < LENGTH - 100) {
-      turn((value > 0 ? -1 : 1) * between(0.3, MAX_HEADING));
-      p += between(0, 12);
-    }
+    while (p < LENGTH - 250) sweeps(2);
     turn(0);
   }
   const base = new Float64Array(COUNT);
@@ -132,7 +147,7 @@ export function createLevel(seed: number): Level {
   const tracks: BuiltRoad[] = [];
   forks.forEach((fork, index) => {
     const side = random() < 0.5 ? -1 : 1; // where the gravel swings out
-    swing(gravelXs, fork, side * between(25, 30), 6, between(105, 120));
+    swing(gravelXs, fork, side * between(25, 30), 6, between(120, 140));
     // Every other fork has a third route.
     const offsets = index % 2 === 0 ? [-8] : [0, -24];
     offsets.forEach((offset, i) => {
@@ -193,6 +208,8 @@ export function createLevel(seed: number): Level {
     lips.push({ road, p: pOf(lip) });
   }
   for (let p = 120; p < LENGTH - 100; p += between(60, 130)) {
+    // A bike cannot turn in the air.
+    if (sweepers.some((s) => p > s.from - 25 && p < s.to)) continue;
     addRamp(gravel, p, between(0.9, 1.5));
     if (random() < 0.35) { // the whole valley steps down behind the lip
       const drop = between(1.2, 2.2);
