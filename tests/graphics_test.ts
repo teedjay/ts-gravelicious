@@ -5,8 +5,14 @@ import {
   createStreak,
   createWheel,
 } from "../src/art/bike.ts";
-import { createWorld } from "../src/art/world.ts";
-import { FLOATS_PER_VERTEX, type Mesh, type Pose } from "../src/contracts.ts";
+import { createWorld, STYLES } from "../src/art/world.ts";
+import {
+  FLOATS_PER_VERTEX,
+  type Mesh,
+  MOTION,
+  packMotion,
+  type Pose,
+} from "../src/contracts.ts";
 import { createLevel } from "../src/game/level.ts";
 import { type Mat4, model, perspective, view } from "../src/gpu/matrix.ts";
 import { assert, assertNear } from "./assert.ts";
@@ -75,12 +81,20 @@ Deno.test("meshes are finite, and the terrain faces up", () => {
       createWheel(),
       createDust(),
       createStreak(),
-      createWorld(createLevel(1)),
+      ...STYLES.map((_, style) => createWorld(createLevel(1), style)),
     ]
   ) {
     assert(mesh.vertices.every(Number.isFinite));
     assertWinding(mesh);
   }
+});
+
+Deno.test("motion packs its kind, size and phase", () => {
+  const packed = Math.fround(packMotion(MOTION.cheer, 0.5, 0.25));
+  assert(Math.floor(packed / 64) === MOTION.cheer);
+  assertNear(Math.floor(packed) % 64 / 63, 0.5, 0.01);
+  assertNear(packed % 1, 0.25, 0.01);
+  assert(packMotion(MOTION.hop, 1, 1) < 128);
 });
 
 Deno.test("perspective maps near to 0 and far to 1", () => {

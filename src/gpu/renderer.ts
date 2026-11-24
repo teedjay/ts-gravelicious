@@ -2,7 +2,7 @@ import { FLOATS_PER_VERTEX, type Mesh, type Renderer } from "../contracts.ts";
 import shader from "../shaders/world.wgsl" with { type: "text" };
 import { type Mat4, model, multiply, perspective, view } from "./matrix.ts";
 
-const UNIFORM_FLOATS = 36; // viewProjection (16) + model (16) + eye (4)
+const UNIFORM_FLOATS = 48; // viewProjection and model (16 each), 4 vectors
 const UNIFORM_STRIDE = 256; // minimum offset alignment
 const SAMPLES = 4;
 const DEPTH_FORMAT = "depth24plus";
@@ -37,8 +37,29 @@ export async function createRenderer(
   context.configure({ device, format, alphaMode: "opaque" });
 
   const module = device.createShaderModule({ code: shader });
+  const bindGroupLayout = device.createBindGroupLayout({
+    entries: [{
+      binding: 0,
+      visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
+      buffer: {},
+    }],
+  });
+  const layout = device.createPipelineLayout({
+    bindGroupLayouts: [bindGroupLayout],
+  });
+  const skyPipeline = await device.createRenderPipelineAsync({
+    layout,
+    vertex: { module, entryPoint: "skyVertex" },
+    fragment: { module, entryPoint: "skyFragment", targets: [{ format }] },
+    depthStencil: {
+      format: DEPTH_FORMAT,
+      depthWriteEnabled: false,
+      depthCompare: "less-equal",
+    },
+    multisample: { count: SAMPLES },
+  });
   const pipeline = await device.createRenderPipelineAsync({
-    layout: "auto",
+    layout,
     vertex: {
       module,
       entryPoint: "vertexMain",
@@ -48,6 +69,7 @@ export async function createRenderer(
           { shaderLocation: 0, offset: 0, format: "float32x3" },
           { shaderLocation: 1, offset: 12, format: "float32x3" },
           { shaderLocation: 2, offset: 24, format: "float32x3" },
+          { shaderLocation: 3, offset: 36, format: "float32" },
         ],
       }],
     },
@@ -76,16 +98,20 @@ export async function createRenderer(
     return buffer;
   }
 
+  const uploadMesh = (mesh: Mesh) => ({
+    vertices: upload(mesh.vertices, GPUBufferUsage.VERTEX),
+    indices: upload(mesh.indices, GPUBufferUsage.INDEX),
+    count: mesh.indices.length,
+  });
+
   const objects = meshes.map((mesh, i) => {
     const offset = i * UNIFORM_STRIDE;
     return {
-      vertices: upload(mesh.vertices, GPUBufferUsage.VERTEX),
-      indices: upload(mesh.indices, GPUBufferUsage.INDEX),
-      count: mesh.indices.length,
+      geometry: uploadMesh(mesh),
       uniforms: uniforms.subarray(offset / 4, offset / 4 + UNIFORM_FLOATS),
       model: uniforms.subarray(offset / 4 + 16, offset / 4 + 32),
       bindGroup: device.createBindGroup({
-        layout: pipeline.getBindGroupLayout(0),
+        layout: bindGroupLayout,
         entries: [{
           binding: 0,
           resource: {
@@ -134,6 +160,12 @@ export async function createRenderer(
   }
 
   return {
+    setMesh(index, mesh) {
+      const object = objects[index]!;
+      object.geometry.vertices.destroy();
+      object.geometry.indices.destroy();
+      object.geometry = uploadMesh(mesh);
+    },
     render(state) {
       const targets = resizeTargets();
       const { camera, poses } = state;
@@ -148,7 +180,17 @@ export async function createRenderer(
         object.uniforms[32] = camera.x;
         object.uniforms[33] = camera.y;
         object.uniforms[34] = camera.z;
+        object.uniforms[35] = state.shade;
       }
+      // The sky draws with the first object's uniforms. The rows of the view
+      // matrix are the camera's axes.
+      const sky = objects[0]!.uniforms;
+      for (let axis = 0; axis < 3; axis++) {
+        sky[36 + axis] = viewMatrix[axis * 4]! / projectionMatrix[0]!;
+        sky[40 + axis] = viewMatrix[axis * 4 + 1]! / projectionMatrix[5]!;
+        sky[44 + axis] = -viewMatrix[axis * 4 + 2]!;
+      }
+      sky[47] = state.time;
       device.queue.writeBuffer(uniformBuffer, 0, uniforms);
 
       const encoder = device.createCommandEncoder();
@@ -170,10 +212,13 @@ export async function createRenderer(
       pass.setPipeline(pipeline);
       for (const object of objects) {
         pass.setBindGroup(0, object.bindGroup);
-        pass.setVertexBuffer(0, object.vertices);
-        pass.setIndexBuffer(object.indices, "uint32");
-        pass.drawIndexed(object.count);
+        pass.setVertexBuffer(0, object.geometry.vertices);
+        pass.setIndexBuffer(object.geometry.indices, "uint32");
+        pass.drawIndexed(object.geometry.count);
       }
+      pass.setPipeline(skyPipeline);
+      pass.setBindGroup(0, objects[0]!.bindGroup);
+      pass.draw(3);
       pass.end();
       device.queue.submit([encoder.finish()]);
     },

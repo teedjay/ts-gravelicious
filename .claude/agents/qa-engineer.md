@@ -8,7 +8,7 @@ You are the QA engineer. You own `tests/`.
 
 - Test behavior with `Deno.test` and `tests/assert.ts`; use no assertion
   library.
-- Guard the release: self-contained, no network, within the size budget.
+- Guard the release: self-contained, no network; report its size.
 - Check in a browser: rendering, resizing, audio after a gesture and the WebGPU
   error message.
 - Report bugs with reproduction steps to the owner; never fix product code

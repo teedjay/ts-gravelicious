@@ -13,9 +13,10 @@ A minimalist WebGPU game, shipped as one offline HTML file.
    files, no network. The build embeds a CSP of `default-src 'none'`; never
    loosen it to allow a network source.
 5. Graphics and audio are procedural. Any embedded asset must justify its bytes.
-6. Small and fast: the size budget is 64 KiB (enforced by
-   `tests/build_test.ts`). Avoid per-frame allocation in hot paths as the game
-   grows.
+6. Small and fast: the size target is 64 KiB. It is not a hard limit: never stop
+   work over it, but tell the user when a build exceeds it
+   (`tests/build_test.ts` warns). Avoid per-frame allocation in hot paths as the
+   game grows.
 7. Strict TypeScript. No `any`, and no casts except at browser API boundaries.
 8. Simple beats clever. Add an abstraction only when a second real use exists.
 

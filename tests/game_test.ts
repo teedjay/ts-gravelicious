@@ -59,7 +59,7 @@ Deno.test("roads stay forward, smooth and mostly downhill over many seeds", () =
     const level = createLevel(seed);
     const gravel = level.roads[0]!;
     const heightAt = (p: number) => level.groundAt(gravel.xAt(p), p);
-    assert(heightAt(0) - heightAt(level.length) > 60, `Seed ${seed} too flat`);
+    assert(heightAt(0) - heightAt(level.length) > 350, `Seed ${seed} too flat`);
     for (const road of level.roads) {
       const to = Math.min(road.to, level.length);
       for (let p = Math.max(road.from, 0); p < to; p += 2) {
@@ -102,6 +102,37 @@ Deno.test("every track leaves the gravel and joins it again, apart in between", 
           const gap = Math.abs(track.xAt(p) - other.xAt(p));
           assert(gap > 8, `Seed ${seed}: ${gap} m between roads at ${p}`);
         }
+      }
+    }
+  }
+});
+
+Deno.test("nothing grows where a bike can ride, and forest walls line the tracks", () => {
+  for (let seed = 0; seed < 10; seed++) {
+    const level = createLevel(seed);
+    const trees = level.props.filter((prop) => prop.kind === "tree");
+    const people = level.props.filter((prop) =>
+      ["fan", "family", "flag", "fence"].includes(prop.kind)
+    );
+    assert(people.length > 100, `Seed ${seed}: only ${people.length} people`);
+    for (const { x, p } of [...trees, ...people]) {
+      const road = level.boundingRoad(x, p);
+      const d = Math.abs(x - road.xAt(p)) * Math.cos(road.headingAt(p));
+      assert(
+        d > road.halfWidth + road.verge + 0.3,
+        `Seed ${seed}: blocked at ${p}`,
+      );
+    }
+    for (const track of level.roads.slice(1)) {
+      if (track.from < level.length * 0.35) continue;
+      const length = track.to - track.from;
+      const from = track.from + length * 0.35, to = track.to - length * 0.35;
+      for (const side of [-1, 1]) {
+        const wall = trees.filter(({ x, p }) => {
+          const d = (x - track.xAt(p)) * side;
+          return p > from && p < to && d > 0 && d < 9;
+        });
+        assert(wall.length > (to - from) * 0.9, `Seed ${seed}: thin forest`);
       }
     }
   }

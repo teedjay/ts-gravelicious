@@ -118,4 +118,4 @@ beyond start and finish.
 4. **Look.** Compare cel-shaded studies, pick one and apply it.
 5. **Slice.** Full scenery, sound, music and HUD for the two-minute run.
 
-Target: 60 FPS, within the 64 KiB budget in `CLAUDE.md`.
+Target: 60 FPS, with the 64 KiB size target in `CLAUDE.md`.

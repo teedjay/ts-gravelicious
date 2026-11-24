@@ -7,7 +7,7 @@ import {
   createStreak,
   createWheel,
 } from "./art/bike.ts";
-import { createWorld } from "./art/world.ts";
+import { createWorld, STYLES } from "./art/world.ts";
 import { createAudioBus } from "./audio/bus.ts";
 import { startMusic } from "./audio/music.ts";
 import { playHit, playJump, playLand } from "./audio/sfx.ts";
@@ -30,6 +30,7 @@ const canvas = document.querySelector("canvas")!;
 const hint = document.getElementById("hint")!;
 const fpsLabel = document.getElementById("fps")!;
 const hud = document.getElementById("hud")!;
+const styleLabel = document.getElementById("style")!;
 const errorBox = document.getElementById("error")!;
 
 let failed = false;
@@ -44,6 +45,7 @@ function fail(message: string): void {
     hint.hidden =
     fpsLabel.hidden =
     hud.hidden =
+    styleLabel.hidden =
       true;
   audio?.context.close();
 }
@@ -99,10 +101,11 @@ function hudText({ time, speed, p, finished }: Ride, length: number): string {
 
 async function start(): Promise<void> {
   const level = createLevel(SEED);
+  let style = 0;
   const wheel = createWheel();
   // The order is defined by FrameState.poses.
   const renderer = await createRenderer(canvas, [
-    createWorld(level),
+    createWorld(level, style),
     createShadow(),
     createRider(),
     createCrank(),
@@ -113,6 +116,7 @@ async function start(): Promise<void> {
   ], fail);
   const frameOf = createFramer(level);
   const fps = createFpsCounter();
+  styleLabel.textContent = STYLES[style]!;
   let ride = startRide(level);
   let previous: number | undefined;
   let nextHud = 0;
@@ -124,7 +128,7 @@ async function start(): Promise<void> {
     const before = ride;
     ride = advance(ride, input, level, Math.min(dt, 0.1));
     playEvents(before, ride);
-    renderer.render(frameOf(ride));
+    renderer.render(frameOf(ride, now / 1000));
     if (now >= nextHud) {
       nextHud = now + HUD_INTERVAL;
       hud.textContent = hudText(ride, level.length);
@@ -141,6 +145,12 @@ async function start(): Promise<void> {
     startAudio();
     const key = KEYS.get(event.code);
     if (key) input[key] = true;
+    const choice = Number(event.key) - 1;
+    if (choice !== style && STYLES[choice] !== undefined) {
+      style = choice;
+      renderer.setMesh(0, createWorld(level, style));
+      styleLabel.textContent = STYLES[style]!;
+    }
     if (event.code === "KeyR") ride = startRide(level);
   });
   addEventListener("keyup", (event) => {

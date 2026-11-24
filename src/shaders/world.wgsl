@@ -1,10 +1,16 @@
 struct Uniforms {
   viewProjection: mat4x4f,
   model: mat4x4f,
-  eye: vec4f, // xyz: camera position
+  eye: vec4f, // xyz: camera position, w: forest shade 0..1
+  right: vec4f, // xyz: screen right, scaled by the half width of the view
+  up: vec4f, // xyz: screen up, scaled by the half height of the view
+  forward: vec4f, // xyz: view direction, w: time in seconds
 }
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
+
+const HORIZON = vec3f(0.74, 0.9, 1.0);
+const ZENITH = vec3f(0.1, 0.5, 0.96);
 
 struct Varyings {
   @builtin(position) position: vec4f,
@@ -14,13 +20,47 @@ struct Varyings {
   @location(3) world: vec3f,
 }
 
+fn hash(p: vec2f) -> f32 {
+  return fract(sin(dot(p, vec2f(12.9898, 78.233))) * 43758.5453);
+}
+
+fn noise(p: vec2f) -> f32 {
+  let i = floor(p);
+  let f = fract(p);
+  let s = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash(i), hash(i + vec2f(1.0, 0.0)), s.x),
+    mix(hash(i + vec2f(0.0, 1.0)), hash(i + vec2f(1.0, 1.0)), s.x),
+    s.y,
+  );
+}
+
+// Moves one vertex; packMotion in contracts.ts defines the number.
+fn offset(motion: f32) -> vec3f {
+  if (motion < 64.0) { return vec3f(0.0); }
+  let kind = floor(motion / 64.0);
+  let size = (floor(motion) - kind * 64.0) / 63.0;
+  let phase = fract(motion) * 6.28318;
+  let t = u.forward.w;
+  let jump = 0.28 * abs(sin(t * 5.5 + phase));
+  if (kind == 1.0) { return vec3f(0.0, jump, 0.0); }
+  if (kind == 2.0) {
+    // The wave runs outward, as the size grows away from the pole.
+    let wave = sin(t * 8.0 + phase - size * 9.0);
+    return vec3f(0.0, 0.25 * size * wave, size * wave);
+  }
+  if (kind == 3.0) { return vec3f(0.0, jump, size * sin(t * 11.0 + phase)); }
+  return vec3f(0.0, 0.0, size * sin(t * 13.0 + phase));
+}
+
 @vertex
 fn vertexMain(
   @location(0) position: vec3f,
   @location(1) normal: vec3f,
   @location(2) color: vec3f,
+  @location(3) motion: f32,
 ) -> Varyings {
-  let world = u.model * vec4f(position, 1.0);
+  let world = u.model * vec4f(position + offset(motion), 1.0);
   var out: Varyings;
   out.position = u.viewProjection * world;
   out.normal = (u.model * vec4f(normal, 0.0)).xyz;
@@ -33,15 +73,80 @@ fn vertexMain(
 @fragment
 fn fragmentMain(in: Varyings) -> @location(0) vec4f {
   let distance = length(in.world - u.eye.xyz);
-  let light = dot(normalize(in.normal), normalize(vec3f(0.5, 0.75, 0.35)));
-  let band = select(select(0.62, 0.82, light > 0.15), 1.0, light > 0.55);
+  let shade = u.eye.w;
+  let light = dot(normalize(in.normal), normalize(vec3f(0.5, 0.8, 0.2)));
+  // Cool shadows and warm light keep the shadows colorful.
+  let dark = vec3f(0.5, 0.58, 0.8);
+  let half = vec3f(0.8, 0.84, 0.92);
+  let bright = vec3f(1.1, 1.06, 0.96);
+  let band = select(select(dark, half, light > 0.15), bright, light > 0.55);
 
   // Blocky patches on the ground make speed visible; they fade before they shimmer.
-  let cell = floor(in.local.xz * 1.6);
-  let noise = fract(sin(dot(cell, vec2f(12.9898, 78.233))) * 43758.5453);
-  let patches = (noise - 0.5) * 0.14 * (1.0 - smoothstep(15.0, 70.0, distance));
+  let near = 1.0 - smoothstep(15.0, 70.0, distance);
+  let patches = (hash(floor(in.local.xz * 1.6)) - 0.5) * 0.14 * near;
 
-  let fog = 1.0 - exp(-distance * 0.0035);
-  let color = in.color * (band + patches);
-  return vec4f(mix(color, vec3f(0.7, 0.84, 0.93), fog), 1.0);
+  // Deep forest: dim and bluish, with sunny flecks on what faces up.
+  let fleck = step(0.66, noise(in.world.xz * 0.45)) * step(0.5, light);
+  let forest = mix(vec3f(1.0), mix(vec3f(0.46, 0.58, 0.62), vec3f(1.15, 1.08, 0.8), fleck), shade);
+
+  let fog = 1.0 - exp(-distance * (0.0022 + 0.006 * shade));
+  let fogColor = mix(HORIZON, vec3f(0.2, 0.42, 0.42), shade * 0.8);
+  let color = in.color * (band + patches) * forest;
+  return vec4f(mix(color, fogColor, fog), 1.0);
+}
+
+struct Sky {
+  @builtin(position) position: vec4f,
+  @location(0) ray: vec3f,
+}
+
+// One triangle that covers the screen at the far plane.
+@vertex
+fn skyVertex(@builtin(vertex_index) index: u32) -> Sky {
+  let corner = vec2f(f32((index << 1u) & 2u), f32(index & 2u)) * 2.0 - 1.0;
+  var out: Sky;
+  out.position = vec4f(corner, 1.0, 1.0);
+  out.ray = u.forward.xyz + corner.x * u.right.xyz + corner.y * u.up.xyz;
+  return out;
+}
+
+// Mountain skyline: height at an azimuth.
+fn ridge(azimuth: f32, scale: f32, seed: f32) -> f32 {
+  let a = azimuth * scale;
+  return noise(vec2f(a, seed)) + 0.5 * noise(vec2f(a * 2.7, seed + 5.0))
+    + 0.2 * noise(vec2f(a * 7.0, seed + 9.0));
+}
+
+@fragment
+fn skyFragment(in: Sky) -> @location(0) vec4f {
+  let ray = normalize(in.ray);
+  var color = mix(HORIZON, ZENITH, smoothstep(0.0, 0.55, ray.y));
+
+  // Sun with a flat glow
+  let sun = dot(ray, normalize(vec3f(0.4, 0.42, -0.85)));
+  color += vec3f(0.2, 0.16, 0.04) * step(0.975, sun);
+  color = mix(color, vec3f(1.0, 0.93, 0.45), step(0.992, sun));
+
+  // Puffy clouds in two flat tones
+  if (ray.y > 0.02) {
+    let p = ray.xz / (ray.y + 0.22) * 1.7 + vec2f(u.forward.w * 0.012, 0.0);
+    let puff = noise(p * 1.3) + 0.5 * noise(p * 3.1) + 0.25 * noise(p * 6.7);
+    let cover = smoothstep(0.02, 0.08, ray.y);
+    color = mix(color, vec3f(0.86, 0.92, 1.0), cover * smoothstep(1.02, 1.04, puff));
+    color = mix(color, vec3f(1.0), cover * smoothstep(1.12, 1.14, puff));
+  }
+
+  // Two layers of blue mountains; the far one has snow. The azimuth wraps behind the rider.
+  let azimuth = atan2(ray.x, -ray.z);
+  let far = ridge(azimuth, 4.0, 3.0) * 0.13 - 0.03;
+  if (ray.y < far) {
+    let snow = step(0.075 + 0.03 * noise(vec2f(azimuth * 30.0, 1.0)), ray.y);
+    color = mix(vec3f(0.5, 0.68, 0.9), vec3f(0.97, 0.99, 1.0), snow);
+  }
+  if (ray.y < ridge(azimuth, 6.0, 17.0) * 0.075 - 0.03) {
+    color = vec3f(0.42, 0.66, 0.78);
+  }
+  let haze = 1.0 - smoothstep(-0.3, 0.02, ray.y);
+  color = mix(color, HORIZON, haze);
+  return vec4f(mix(color, color * vec3f(0.72, 0.86, 0.9), u.eye.w * 0.6), 1.0);
 }

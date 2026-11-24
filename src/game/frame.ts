@@ -28,7 +28,9 @@ const pose = (): Mutable<Pose> => ({
 });
 
 /** Returns a function that fills and returns one reused FrameState. */
-export function createFramer(level: Level): (ride: Ride) => FrameState {
+export function createFramer(
+  level: Level,
+): (ride: Ride, time: number) => FrameState {
   const world = pose(), shadow = pose();
   const rider = pose(), crank = pose(), rear = pose(), front = pose();
   crank.offsetY = CRANK_HEIGHT;
@@ -69,7 +71,8 @@ export function createFramer(level: Level): (ride: Ride) => FrameState {
     d.z = -ride.p + Math.cos(ride.heading) * 0.6 + spread(0.3);
     // Dragged along a little, so that it trails behind the bike.
     d.vx = Math.sin(ride.course) * ride.speed * 0.5 + spread(force);
-    d.vy = 0.8 + random() * force * 0.5;
+    d.vy = ride.speed * 0.5 * Math.tan(ride.camPitch) + 0.8 +
+      random() * force * 0.5;
     d.vz = -Math.cos(ride.course) * ride.speed * 0.5 + spread(force);
     d.yaw = random() * 6;
   }
@@ -118,14 +121,18 @@ export function createFramer(level: Level): (ride: Ride) => FrameState {
 
   const last = { time: 0, landings: 0 };
   const frame = {
+    time: 0,
+    shade: 0,
     camera,
     poses: [world, shadow, rider, crank, rear, front, ...dust, ...streaks],
   };
 
-  return (ride) => {
+  return (ride, time) => {
     // A restart moves time backward.
     updateDust(ride, Math.max(0, ride.time - last.time));
     updateStreaks(ride);
+    frame.time = time;
+    frame.shade = ride.shade;
     last.time = ride.time;
     last.landings = ride.landings;
 
@@ -157,16 +164,19 @@ export function createFramer(level: Level): (ride: Ride) => FrameState {
     // Landings push the camera down, with a short, mild shake.
     const dip = 0.7 * ride.impact;
     const shake = 0.12 * ride.impact * Math.sin(ride.time * 70);
+    // The camera sits above the slope and looks down it, a little exaggerated.
+    const slope = Math.tan(ride.camPitch * 1.25);
     const back = 5.6 - ride.camFast * 0.8; // closer when fast, as the view widens
     camera.x = ride.x - sin * back;
     const cameraP = ride.p - cos * back;
     camera.z = -cameraP;
     camera.y = Math.max(
-      ride.camY + 2.7 - 0.5 * ride.camFast - dip,
+      ride.camY + 2.7 - 0.5 * ride.camFast - dip - back * slope,
       level.groundAt(camera.x, cameraP) + 1.2,
     );
     camera.targetX = ride.x + sin * 7;
-    camera.targetY = ride.camY + 0.6 + shake + 7 * Math.tan(ride.camPitch);
+    camera.targetY = ride.camY + 0.6 + shake +
+      7 * slope;
     camera.targetZ = -(ride.p + cos * 7);
     camera.roll = -ride.steer * 0.11 * ride.camFast;
     camera.fovY = 0.95 + 0.65 * ride.camFast + 0.12 * ride.impact;

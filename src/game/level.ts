@@ -46,6 +46,7 @@ function buildRoad(
     to,
     slot,
     halfWidth: kind === "gravel" ? GRAVEL_HALF_WIDTH : TRACK_HALF_WIDTH,
+    verge: kind === "gravel" ? 4 : 1.2,
     ramps: new Float64Array(COUNT),
     xAt: (p) => sample(xs, p),
     headingAt: (p) => sample(headings, p),
@@ -165,18 +166,16 @@ export function createLevel(seed: number): Level {
   }
 
   let sinceClimb = 0;
-  fill(grades, -0.05, () => {
-    if (++sinceClimb > 3 && random() < 0.35) {
+  fill(grades, -0.12, () => {
+    if (++sinceClimb > 3 && random() < 0.1) {
       sinceClimb = 0;
       return { value: between(0.04, 0.09), ease: 12, hold: between(8, 24) };
     }
-    return random() < 0.2
-      ? { value: -0.01, ease: 20, hold: between(20, 45) }
-      : {
-        value: between(-0.2, -0.06),
-        ease: between(10, 24),
-        hold: between(20, 60),
-      };
+    return random() < 0.2 ? { value: -0.2, ease: 15, hold: between(10, 25) } : {
+      value: between(-0.34, -0.26),
+      ease: between(10, 24),
+      hold: between(20, 60),
+    };
   });
 
   for (let i = 1; i < COUNT; i++) {
@@ -211,19 +210,21 @@ export function createLevel(seed: number): Level {
     }
   }
 
-  function nearestRoad(x: number, p: number): Road {
+  function closest(x: number, p: number, verges: 0 | 1): Road {
     let best: Road = gravel;
-    let distance = outside(gravel, x, p);
-    for (const track of tracks) {
-      if (!isActive(track, p)) continue;
-      const d = outside(track, x, p);
+    let distance = Infinity;
+    for (const road of roads) {
+      if (!isActive(road, p)) continue;
+      const d = outside(road, x, p) - road.verge * verges;
       if (d < distance) {
-        best = track;
+        best = road;
         distance = d;
       }
     }
     return best;
   }
+  const nearestRoad = (x: number, p: number) => closest(x, p, 0);
+  const boundingRoad = (x: number, p: number) => closest(x, p, 1);
 
   // Continuous everywhere, so that roads can meet and part smoothly.
   function groundAt(x: number, p: number): number {
@@ -251,21 +252,86 @@ export function createLevel(seed: number): Level {
   const clearance = (x: number, p: number) => outside(nearestRoad(x, p), x, p);
 
   const props: Prop[] = [];
+  const forestAt = (p: number) => clamp((p / LENGTH - 0.12) / 0.2, 0, 1);
+
+  /** Plants something unless it would stand too close to a road. */
+  function plant(x: number, p: number, kind: Prop["kind"], size: number): void {
+    const tree = kind === "tree";
+    if (
+      !tree && outside(gravel, x, p) < 8 &&
+      crowds.some((c) => p > c.from && p < c.to)
+    ) return;
+    for (const l of landmarks) {
+      if (Math.hypot(l.x - x, l.p - p) < l.size + (tree ? 2 : 0.5)) return;
+    }
+    for (const road of roads) {
+      if (!isActive(road, p)) continue;
+      const gap = road.kind === "gravel"
+        ? tree ? 7.5 : 2
+        : tree
+        ? 1.4 + size * 0.12
+        : 0.6 + size * 0.5;
+      if (outside(road, x, p) < gap) return;
+    }
+    props.push({ kind, x, p, size, variant: random(), facing: 0 });
+  }
+
+  const crowds = [
+    { from: -8, to: 35 },
+    { from: LENGTH - 70, to: LENGTH + 45 },
+    ...lips.filter((lip, i) => lip.road === gravel && i % 5 === 2)
+      .map((lip) => ({ from: lip.p - 8, to: lip.p + 22 })),
+    ...forks.filter((_, i) => i % 2 === 1)
+      .map((fork) => ({ from: fork.from - 22, to: fork.from + 8 })),
+  ];
+
+  // Landmarks come first, and keep the trees away.
+  const landmarks: Prop[] = [];
+  for (let p = 40; p < LENGTH + 100; p += between(35, 70)) {
+    const size = between(3, 5);
+    const side = random() < 0.5 ? -1 : 1;
+    const x = beside(gravel, p, side * (GRAVEL_HALF_WIDTH + 6.5 + size));
+    if (roads.some((r) => isActive(r, p) && outside(r, x, p) < size + 1.5)) {
+      continue;
+    }
+    landmarks.push({
+      kind: "landmark",
+      x,
+      p,
+      size,
+      variant: random(),
+      facing: 0,
+    });
+  }
+  props.push(...landmarks);
+
+  // Open country, or forest around everything.
   for (let p = FROM; p < TO; p += 2) {
-    const t = p / LENGTH;
-    const forest = clamp((t - 0.2) / 0.35, 0, 1);
+    const forest = forestAt(p);
     for (const side of [-1, 1]) {
-      if (random() > 0.4 + 0.5 * forest) continue;
-      const tree = random() < forest;
-      const x = beside(gravel, p, side * (5 + random() ** 1.5 * 70));
-      if (clearance(x, p) < (tree ? 7.5 : 2)) continue;
-      const kind = tree ? "tree" : random() < 0.4 ? "rock" : "bush";
-      props.push({
-        kind,
-        x,
-        p,
-        size: tree ? between(5, 11) : between(0.4, 1.3),
-      });
+      for (let i = 0; i < 1 + 3 * forest; i++) {
+        const tree = random() < forest;
+        if (!tree && random() < 0.5) continue;
+        const x = beside(gravel, p, side * (5 + random() ** 1.5 * 65));
+        const kind = tree ? "tree" : random() < 0.4 ? "rock" : "bush";
+        plant(x, p, kind, tree ? between(7, 13) : between(0.4, 1.3));
+      }
+    }
+  }
+  // Walls along the tracks, so that only the path ahead is visible.
+  for (const track of tracks) {
+    for (let p = track.from; p < track.to; p += 1.4) {
+      const tree = random() < forestAt(p);
+      for (const side of [-1, 1]) {
+        for (let row = 0; row < 3; row++) {
+          const size = tree ? between(6.5, 11) : between(0.9, 1.7);
+          const gap = tree ? 1.5 + size * 0.12 : 0.7 + size * 0.5;
+          const d = track.halfWidth + gap + row * 2.6 + between(0, 1.2);
+          const q = p + between(-0.6, 0.6);
+          const x = beside(track, q, side * d);
+          plant(x, q, tree ? "tree" : random() < 0.25 ? "rock" : "bush", size);
+        }
+      }
     }
   }
   for (const road of roads) {
@@ -273,14 +339,32 @@ export function createLevel(seed: number): Level {
       for (const side of [-1, 1]) {
         const x = beside(road, p, side * (road.halfWidth + between(0.2, 2.5)));
         const size = between(0.25, 0.7);
-        if (clearance(x, p) > 0.1) props.push({ kind: "tuft", x, p, size });
+        if (clearance(x, p) > 0.1) {
+          props.push({
+            kind: "tuft",
+            x,
+            p,
+            size,
+            variant: random(),
+            facing: 0,
+          });
+        }
       }
     }
   }
   for (let p = 0; p < LENGTH; p += 12) {
     for (const side of [-1, 1]) {
       const x = beside(gravel, p, side * (GRAVEL_HALF_WIDTH + 0.7));
-      if (clearance(x, p) > 0.4) props.push({ kind: "pole", x, p, size: 1.8 });
+      if (clearance(x, p) > 0.4) {
+        props.push({
+          kind: "pole",
+          x,
+          p,
+          size: 1.8,
+          variant: random(),
+          facing: 0,
+        });
+      }
     }
   }
 
@@ -321,14 +405,63 @@ export function createLevel(seed: number): Level {
     }
   }
 
+  // Spectators have their own generator, so that they never change the ride.
+  const fun = createRandom(seed + 1000);
+  function stand(
+    kind: Prop["kind"],
+    p: number,
+    side: number,
+    d: number,
+    size: number,
+  ): void {
+    const x = beside(gravel, p, side * (GRAVEL_HALF_WIDTH + d));
+    for (const road of roads) {
+      if (!isActive(road, p)) continue;
+      if (outside(road, x, p) < road.verge + 0.4) return;
+    }
+    const along = gravel.headingAt(p);
+    const facing = kind === "fence" ? along : along - side * Math.PI / 2;
+    props.push({ kind, x, p, size, variant: fun(), facing });
+  }
+  for (const { from, to } of crowds) {
+    for (const side of [-1, 1]) {
+      for (let p = from; p < to; p += 2.5) stand("fence", p, side, 4.6, 2.5);
+      for (let p = from; p < to; p += 1.1) {
+        for (const d of [5.2, 6.3]) {
+          const size = 0.95 + fun() * 0.9; // children and adults
+          const q = p + fun() * 0.5;
+          if (fun() < 0.5) stand("fan", q, side, d + fun() * 0.4, size);
+        }
+      }
+      for (let p = from; p <= to; p += 14) stand("flag", p, side, 4.9, 6);
+    }
+  }
+  const quiet = (p: number) =>
+    crowds.every((c) => p < c.from - 10 || p > c.to + 10);
+  for (let p = 60; p < LENGTH - 90; p += 30 + fun() * 40) {
+    const side = fun() < 0.5 ? -1 : 1;
+    if (!quiet(p)) continue;
+    const pick = fun();
+    if (pick < 0.4) stand("family", p, side, 5 + fun() * 1.2, 1.7);
+    else if (pick < 0.6) stand("flag", p, side, 4.8, 5 + fun() * 2);
+    else {
+      const length = 15 + fun() * 25;
+      for (let q = p; q < p + length && quiet(q); q += 2.5) {
+        stand("fence", q, side, 4.7, 2.5);
+      }
+    }
+  }
+
   return {
     length: LENGTH,
     from: FROM,
     to: TO,
     roads,
+    forestAt,
     props,
     obstacles,
     nearestRoad,
+    boundingRoad,
     groundAt,
   };
 }

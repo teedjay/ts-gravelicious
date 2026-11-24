@@ -30,15 +30,15 @@ export interface Ride {
   readonly camHeading: number;
   readonly camY: number;
   readonly camPitch: number;
+  readonly shade: number; // 0..1, inside the forest
   readonly camFast: number; // 0..1, smoothed speed
 }
 
 const GRAVITY = 26;
-const SLOPE_PULL = 25;
+const SLOPE_PULL = 11; // weak, because the slopes are exaggerated
 const JUMP = 8;
 const CONTACT = 0.15; // below this gap the tires still grip
 const MAX_HEADING = 1.3; // never turns back
-const VERGE = 6; // rideable meters beside the road
 
 const approach = (from: number, to: number, rate: number, dt: number) =>
   from + (to - from) * (1 - Math.exp(-rate * dt));
@@ -78,6 +78,7 @@ export function startRide(level: Level): Ride {
     camHeading: gravel.headingAt(0),
     camY: y,
     camPitch: 0,
+    shade: 0,
     camFast: 0,
   };
 }
@@ -124,8 +125,8 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
   const ground = level.groundAt(r.x, r.p);
   const grade = clamp(
     level.groundAt(r.x + dirX, r.p + dirP) - ground,
-    -0.3,
-    0.3,
+    -0.6,
+    0.6,
   );
   if (grip) {
     if (hard) speed += Math.min(7, 90 / Math.max(speed, 1)) * dt;
@@ -141,11 +142,11 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
   // Movement
   let x = r.x + dirX * speed * dt;
   const p = Math.min(r.p + dirP * speed * dt, level.to - 100);
-  const road = level.nearestRoad(x, p);
+  const road = level.boundingRoad(x, p);
   const roadHeading = road.headingAt(p);
   const cos = Math.cos(roadHeading);
   const lateral = (x - road.xAt(p)) * cos;
-  const limit = road.halfWidth + VERGE;
+  const limit = road.halfWidth + road.verge;
   if (Math.abs(lateral) > limit) { // slide along the edge of the playable strip
     x = road.xAt(p) + Math.sign(lateral) * limit / cos;
     if ((course - roadHeading) * lateral > 0) {
@@ -200,10 +201,18 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
     }
   }
 
+  const onto = level.nearestRoad(x, p);
+  const offRoad = Math.abs(x - onto.xAt(p)) * Math.cos(onto.headingAt(p)) >
+    onto.halfWidth;
+  // The average over a stretch, so that single ramps do not swing the camera.
+  const slopeAhead = Math.atan(
+    (level.groundAt(onto.xAt(p + 16), p + 16) -
+      level.groundAt(onto.xAt(p - 8), p - 8)) / 24,
+  );
   const finished = r.finished || p >= level.length;
   const pitchWanted = gap < CONTACT
     ? Math.atan(grade)
-    : clamp(vy / Math.max(speed, 8), -0.5, 0.5);
+    : clamp(vy / Math.max(speed, 8), -0.7, 0.7);
   return {
     time: r.finished ? r.time : r.time + dt,
     started,
@@ -221,7 +230,7 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
     pitch: approach(r.pitch, pitchWanted, 10, dt),
     wheel: r.wheel + speed * dt / WHEEL_RADIUS,
     crank: r.crank + (hard ? 13 : easy ? 7 : 0) * dt,
-    offRoad: Math.abs(lateral) > road.halfWidth,
+    offRoad,
     jumpHeld: input.jump,
     jumpBuffer,
     skid,
@@ -232,7 +241,13 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
     grace,
     camHeading: approach(r.camHeading, course, 5, dt),
     camY: approach(r.camY, y, 9, dt),
-    camPitch: approach(r.camPitch, Math.atan(grade), 2.5, dt),
+    camPitch: approach(r.camPitch, slopeAhead, 4, dt),
+    shade: approach(
+      r.shade,
+      onto.kind === "track" ? level.forestAt(p) : 0.25 * level.forestAt(p),
+      1.5,
+      dt,
+    ),
     camFast: approach(r.camFast, clamp((speed - 5) / 22, 0, 1), 3, dt),
   };
 }

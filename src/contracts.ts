@@ -14,7 +14,26 @@ export interface Input {
 }
 
 export interface Prop {
-  readonly kind: "rock" | "bush" | "tree" | "pole" | "tuft";
+  /**
+   * "tuft" is small growth at the road's edge, and "landmark" a bigger roadside
+   * feature with at least `size` meters of free space around it. The art decides
+   * what each one looks like, from the variant, the forest and the style.
+   * A "fan" cheers, a "family" brings a child and a dog, and a "fence" is one
+   * segment of `size` meters along the road.
+   */
+  readonly kind:
+    | "rock"
+    | "bush"
+    | "tree"
+    | "pole"
+    | "tuft"
+    | "landmark"
+    | "fan"
+    | "family"
+    | "flag"
+    | "fence";
+  readonly variant: number; // random, 0..1
+  readonly facing: number; // heading: people face the road, fences run along it
   readonly x: number;
   readonly p: number;
   readonly size: number;
@@ -33,6 +52,7 @@ export interface Road {
   readonly from: number;
   readonly to: number;
   readonly halfWidth: number;
+  readonly verge: number; // rideable meters beside it
   readonly slot: number; // order across the valley from the gravel: -2..2, gravel is 0
   xAt(p: number): number; // center
   headingAt(p: number): number;
@@ -43,10 +63,13 @@ export interface Level {
   readonly from: number; // first and last p with terrain
   readonly to: number;
   readonly roads: readonly Road[]; // the first one is the gravel
+  forestAt(p: number): number; // 0 bare mountain .. 1 dense forest
   readonly props: readonly Prop[];
   readonly obstacles: readonly Obstacle[];
   /** The road whose edge is closest. */
   nearestRoad(x: number, p: number): Road;
+  /** The road whose rideable strip is closest. */
+  boundingRoad(x: number, p: number): Road;
   groundAt(x: number, p: number): number; // height
 }
 
@@ -77,6 +100,8 @@ export interface Camera {
 
 /** Everything the renderer needs to draw one frame. */
 export interface FrameState {
+  readonly time: number; // seconds on a clock that never stops, for animation
+  readonly shade: number; // 0 open .. 1 deep forest
   readonly camera: Camera;
   /**
    * One per mesh, in this order: world, shadow, rider, crank, rear and front
@@ -93,16 +118,30 @@ export const WHEEL_RADIUS = 0.36;
 export const WHEEL_BASE = 1.1;
 export const CRANK_HEIGHT = 0.34;
 
-/** Interleaved vertices: position xyz, normal xyz, color rgb. */
+/** How the shader moves a vertex. */
+export const MOTION = { none: 0, hop: 1, flap: 2, cheer: 3, wag: 4 } as const;
+
+/** Packs a motion, its size (0..1 m) and its phase (0..1) into one number. */
+export function packMotion(
+  kind: (typeof MOTION)[keyof typeof MOTION],
+  size: number,
+  phase: number,
+): number {
+  return kind * 64 + Math.round(size * 63) + phase % 1 * 0.99;
+}
+
+/** Interleaved vertices: position xyz, normal xyz, color rgb, packed motion. */
 export interface Mesh {
   readonly vertices: Float32Array<ArrayBuffer>;
   readonly indices: Uint32Array<ArrayBuffer>;
 }
 
-export const FLOATS_PER_VERTEX = 9;
+export const FLOATS_PER_VERTEX = 10;
 
 export interface Renderer {
   render(state: FrameState): void;
+  /** Replaces one mesh, by its index in FrameState.poses. */
+  setMesh(index: number, mesh: Mesh): void;
 }
 
 /** Audio graph inputs. Sound effects and music each write to their own gain. */
