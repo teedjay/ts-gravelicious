@@ -1,0 +1,24 @@
+{
+  "tasks": {
+    "dev": "deno run --allow-read --allow-net=127.0.0.1:8000 tools/dev.ts",
+    "build": "deno check src tools tests && deno run --allow-read --allow-write=dist tools/build.ts",
+    "check": "deno fmt --check && deno lint && deno check src tools tests",
+    "test": "deno test --allow-read tests"
+  },
+  "unstable": ["bundle"],
+  "lock": false,
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext",
+      "deno.ns",
+      "deno.unstable",
+      "deno.webgpu"
+    ]
+  },
+  "exclude": ["dist"]
+}
