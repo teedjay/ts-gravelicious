@@ -1,0 +1,45 @@
+# Gravelicius
+
+"Gravelicius" (a portmanteau of gravel and delicious) is an informal cycling
+slang term and hashtag used online to describe enjoyable, scenic, or challenging
+gravel biking routes and rides.
+
+It is also a minimalist WebGPU game in the making. The current milestone is a
+proof of concept: a rotating 3D cube with procedural sound and music.
+
+## One thing to install
+
+**[Deno](https://deno.com) is the only tool you need to install to build the
+game.** There is no Node.js, no `npm install`, no game engine and no third-party
+library. Playing needs only a browser with WebGPU, such as a current Chrome or
+Safari.
+
+Developed on macOS with Deno 2.9.8. If you don't have Deno, follow its
+[installation guide](https://docs.deno.com/runtime/getting_started/installation/).
+
+The first time Deno bundles the game, it downloads the esbuild binary into its
+own cache automatically. After that, builds work offline, and none of it ships
+in the game.
+
+## Build and play
+
+```sh
+deno task build
+open dist/game.html
+```
+
+The result is a single file of about 9 KiB that contains everything and makes no
+network requests. Copy it anywhere and open it; no server is needed.
+
+Click, tap, or press Space or Enter to start the sound and hit the cube.
+
+## Develop
+
+| Command           | Purpose                                                                   |
+| ----------------- | ------------------------------------------------------------------------- |
+| `deno task dev`   | Serve http://127.0.0.1:8000, rebuilding and reloading when `src/` changes |
+| `deno task build` | Type-check and write `dist/game.html`                                     |
+| `deno task check` | Check formatting, lint and types                                          |
+| `deno task test`  | Run the tests                                                             |
+
+See [CLAUDE.md](CLAUDE.md) for the architecture and principles.
