@@ -15,7 +15,13 @@ export interface Ride {
   readonly heading: number; // where the bike points
   readonly course: number; // where it travels; differs in a skid
   readonly steer: number; // -1..1, smoothed
+  readonly lean: number; // -1..1, follows the steering, for the visuals
   readonly pitch: number;
+  readonly effort: number; // 0..1, how hard the rider works
+  readonly tuck: number; // 0..1, crouching against the wind
+  readonly brace: number; // 0..1, leaning back to brake
+  readonly float: number; // 0..1, standing on the pedals in the air
+  readonly joy: number; // 0..1, arms up after the finish
   readonly wheel: number; // radians rolled
   readonly crank: number; // radians pedaled
   readonly offRoad: boolean;
@@ -37,6 +43,9 @@ export interface Ride {
 const GRAVITY = 26;
 const SLOPE_PULL = 11; // weak, because the slopes are exaggerated
 const JUMP = 8;
+// Per second. Letting go straightens up gently; steering the other way is quick.
+const STEER_PRESS = 16;
+const STEER_RELEASE = 3.3;
 const CONTACT = 0.15; // below this gap the tires still grip
 const MAX_HEADING = 1.3; // never turns back
 
@@ -63,7 +72,13 @@ export function startRide(level: Level): Ride {
     heading: gravel.headingAt(0),
     course: gravel.headingAt(0),
     steer: 0,
+    lean: 0,
     pitch: 0,
+    effort: 0,
+    tuck: 0,
+    brace: 0,
+    float: 0,
+    joy: 0,
     wheel: 0,
     crank: 0,
     offRoad: false,
@@ -106,13 +121,19 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
 
   // Steering
   const wanted = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-  const steer = approach(r.steer, wanted, wanted === 0 ? 14 : 16, dt);
+  const steer = approach(
+    r.steer,
+    wanted,
+    wanted === 0 ? STEER_RELEASE : STEER_PRESS,
+    dt,
+  );
   const skid = input.brake && grip && Math.abs(steer) > 0.2 && r.speed > 5;
   const turn = Math.min(2.8, 36 / Math.max(r.speed, 1)) *
     Math.min(1, r.speed / 4) * (skid ? 1.6 : 1) * (grip ? 1 : 0.7);
   let heading = r.heading + steer * turn * dt;
   if (wanted === 0 && grip) { // forgiving: gently follows the road
-    heading = approach(heading, under.headingAt(r.p), 0.8, dt);
+    const assist = 0.8 * (1 - Math.abs(steer));
+    heading = approach(heading, under.headingAt(r.p), assist, dt);
   }
   heading = clamp(heading, -MAX_HEADING, MAX_HEADING);
   let course = grip
@@ -227,7 +248,14 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
     heading,
     course,
     steer,
+    // A second stage, so that the return also starts softly.
+    lean: approach(r.lean, steer, wanted === 0 ? 7 : STEER_PRESS, dt),
     pitch: approach(r.pitch, pitchWanted, 10, dt),
+    effort: approach(r.effort, hard ? 1 : easy ? 0.3 : 0, 5, dt),
+    tuck: approach(r.tuck, clamp((speed - 11) / 13, 0, 1), 3, dt),
+    brace: approach(r.brace, input.brake && grip ? 1 : 0, 7, dt),
+    float: approach(r.float, airborne ? 1 : 0, 9, dt),
+    joy: approach(r.joy, finished ? 1 : 0, 4, dt),
     wheel: r.wheel + speed * dt / WHEEL_RADIUS,
     crank: r.crank + (hard ? 13 : easy ? 7 : 0) * dt,
     offRoad,

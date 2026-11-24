@@ -81,9 +81,11 @@ export interface Pose {
   readonly yaw: number;
   readonly pitch: number;
   readonly roll: number;
+  readonly offsetX: number;
   readonly offsetY: number;
   readonly offsetZ: number;
   readonly spin: number;
+  readonly tilt: number; // sideways, applied before the spin
   readonly scale: number; // 0 hides the part
 }
 
@@ -104,8 +106,9 @@ export interface FrameState {
   readonly shade: number; // 0 open .. 1 deep forest
   readonly camera: Camera;
   /**
-   * One per mesh, in this order: world, shadow, rider, crank, rear and front
-   * wheel, then DUST_COUNT dust puffs and STREAK_COUNT wind streaks.
+   * One per mesh, in this order: world, shadow, bike, crank, rear and front
+   * wheel, the BODY_PARTS, then DUST_COUNT dust puffs and STREAK_COUNT wind
+   * streaks.
    */
   readonly poses: readonly Pose[];
 }
@@ -117,6 +120,27 @@ export const STREAK_COUNT = 24;
 export const WHEEL_RADIUS = 0.36;
 export const WHEEL_BASE = 1.1;
 export const CRANK_HEIGHT = 0.34;
+export const CRANK_LENGTH = 0.17;
+
+/**
+ * The rider's parts. Each pivots at its upper joint and hangs down along -y,
+ * except the torso and head, which stand up along +y. Pairs are right, left.
+ */
+export const BODY_PARTS = [
+  "torso",
+  "head",
+  "thighRight",
+  "thighLeft",
+  "shinRight",
+  "shinLeft",
+  "upperArmRight",
+  "upperArmLeft",
+  "forearmRight",
+  "forearmLeft",
+] as const;
+export const TORSO = 0.56; // lengths in meters
+export const LEG = 0.48; // thigh and shin each
+export const ARM = 0.31; // upper arm and forearm each
 
 /** How the shader moves a vertex. */
 export const MOTION = { none: 0, hop: 1, flap: 2, cheer: 3, wag: 4 } as const;

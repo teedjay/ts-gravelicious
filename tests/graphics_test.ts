@@ -1,7 +1,8 @@
 import { createBuilder, type Vec3 } from "../src/art/builder.ts";
 import {
+  createBike,
+  createBody,
   createDust,
-  createRider,
   createStreak,
   createWheel,
 } from "../src/art/bike.ts";
@@ -77,7 +78,8 @@ Deno.test("beams and cones face outward", () => {
 Deno.test("meshes are finite, and the terrain faces up", () => {
   for (
     const mesh of [
-      createRider(),
+      createBike(),
+      ...createBody(),
       createWheel(),
       createDust(),
       createStreak(),
@@ -139,9 +141,11 @@ Deno.test("poses point, lean and spin the right way", () => {
     yaw: 0,
     pitch: 0,
     roll: 0,
+    offsetX: 0,
     offsetY: 0,
     offsetZ: 0,
     spin: 0,
+    tilt: 0,
     scale: 1,
   };
   const at = (change: Partial<Pose>, point: Vec3) => {
@@ -155,6 +159,7 @@ Deno.test("poses point, lean and spin the right way", () => {
     "positive pitch lifts the nose",
   );
   assert(at({ roll: -0.5 }, [0, 1, 0])[0] > 0, "negative roll leans right");
+  assert(at({ tilt: 0.5 }, [0, -1, 0])[0] > 0, "tilt moves the end right");
   assert(at({ spin: -0.5 }, [0, 1, 0])[2] < 0, "negative spin rolls forward");
   assertNear(at({ offsetY: 2, spin: 1 }, [0, 0, 0])[1], 2);
 });

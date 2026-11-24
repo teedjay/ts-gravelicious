@@ -11,6 +11,7 @@ import { random, type Shape, siteOf } from "./shapes.ts";
 import { SCENERY, type Scenery, type Zones } from "./styles.ts";
 
 const ROW = 2; // meters, matches the level's samples
+const BLEND = 6; // meters over which gravel turns into dirt, where they meet
 const VERGE = [0, 1.5, 4, 8, 20, 50, 110]; // meters outside the road edge
 
 // The same in every style, as they matter for riding.
@@ -112,6 +113,12 @@ function surfaces(level: Level, p: number): [number, number][] {
   return edges.map((edge) => edge!);
 }
 
+/** Smooth step from 0 to 1. */
+function ease(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+}
+
 /**
  * Rows across the valley at constant p, so the surface never folds in a bend.
  * Every row has the same columns; those of absent roads collapse.
@@ -142,31 +149,47 @@ function terrain(b: Builder, level: Level, style: Scenery): void {
     const wild = (x: number) => {
       const wave = Math.sin(p * 0.045 + x * 0.02) *
         Math.sin(x * 0.17 - p * 0.03);
-      put(x, mix(ground, patch, 0.5 + 0.5 * wave));
+      return mix(ground, patch, 0.5 + 0.5 * wave);
     };
-    const outside = (x: number, d: number) => d > 2 ? wild(x) : put(x, verge);
-    // Road edges appear twice, once per color, for a crisp border.
+    const outside = (x: number, d: number) => d > 2 ? wild(x) : verge;
     const roads = surfaces(level, p);
+    const [gravelLeft, gravelRight] = roads[SLOTS.indexOf(0)]!;
+    // Dirt fades in with the distance from the gravel, along a ragged line.
+    const ragged = 0.7 * Math.sin(p * 0.9) + 0.4 * Math.sin(p * 2.3);
+    const dirtAt = (x: number) => {
+      const d = Math.max(gravelLeft - x, x - gravelRight, 0);
+      return mix(style.gravel, style.dirt, ease((d + ragged - 0.7) / BLEND));
+    };
+    // Road edges appear twice, once per color, for a crisp border.
     for (let i = VERGE.length - 1; i >= 0; i--) {
-      outside(roads[0]![0] - VERGE[i]!, VERGE[i]!);
+      const x = roads[0]![0] - VERGE[i]!;
+      put(x, outside(x, VERGE[i]!));
     }
     roads.forEach(([left, right], i) => {
       const gravel = SLOTS[i] === 0;
       if (i > 0) {
+        // The ground between two roads appears gradually as they part.
         const from = roads[i - 1]![1];
+        const gap = left - from;
+        const apart = ease(gap / BLEND);
         for (const t of GAP) {
-          outside(from + (left - from) * t, t % 1 * (left - from));
+          const x = from + gap * t;
+          const d = Math.min(t, 1 - t) * gap;
+          put(x, mix(dirtAt(x), outside(x, d), apart));
         }
       }
-      const color = gravel ? style.gravel : style.dirt;
+      const colorAt = (x: number) => gravel ? style.gravel : dirtAt(x);
       const middle = (left + right) / 2;
-      put(left, color);
-      if (gravel) put(middle - 0.5, color);
-      put(middle, gravel ? style.center : color);
-      if (gravel) put(middle + 0.5, color);
-      put(right, color);
+      put(left, colorAt(left));
+      if (gravel) put(middle - 0.5, style.gravel);
+      put(middle, gravel ? style.center : colorAt(middle));
+      if (gravel) put(middle + 0.5, style.gravel);
+      put(right, colorAt(right));
     });
-    for (const d of VERGE) outside(roads[roads.length - 1]![1] + d, d);
+    for (const d of VERGE) {
+      const x = roads[roads.length - 1]![1] + d;
+      put(x, outside(x, d));
+    }
 
     for (let i = 1; i < row.length && previous.length > 0; i++) {
       const a = previous[i - 1]!, c = previous[i]!;

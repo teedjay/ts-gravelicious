@@ -1,8 +1,9 @@
 // Composition root: wires the modules together and runs the frame loop.
 import {
+  createBike,
+  createBody,
   createCrank,
   createDust,
-  createRider,
   createShadow,
   createStreak,
   createWheel,
@@ -107,10 +108,11 @@ async function start(): Promise<void> {
   const renderer = await createRenderer(canvas, [
     createWorld(level, style),
     createShadow(),
-    createRider(),
+    createBike(),
     createCrank(),
     wheel,
     wheel,
+    ...createBody(),
     ...Array<Mesh>(DUST_COUNT).fill(createDust()),
     ...Array<Mesh>(STREAK_COUNT).fill(createStreak()),
   ], fail);

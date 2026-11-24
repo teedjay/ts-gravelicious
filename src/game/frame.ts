@@ -1,4 +1,5 @@
 import {
+  BODY_PARTS,
   type Camera,
   CRANK_HEIGHT,
   DUST_COUNT,
@@ -9,6 +10,7 @@ import {
   WHEEL_BASE,
   WHEEL_RADIUS,
 } from "../contracts.ts";
+import { poseBody, rock } from "./body.ts";
 import { createRandom } from "./random.ts";
 import type { Ride } from "./ride.ts";
 
@@ -21,9 +23,11 @@ const pose = (): Mutable<Pose> => ({
   yaw: 0,
   pitch: 0,
   roll: 0,
+  offsetX: 0,
   offsetY: 0,
   offsetZ: 0,
   spin: 0,
+  tilt: 0,
   scale: 1,
 });
 
@@ -32,12 +36,13 @@ export function createFramer(
   level: Level,
 ): (ride: Ride, time: number) => FrameState {
   const world = pose(), shadow = pose();
-  const rider = pose(), crank = pose(), rear = pose(), front = pose();
+  const bikeFrame = pose(), crank = pose(), rear = pose(), front = pose();
   crank.offsetY = CRANK_HEIGHT;
   rear.offsetY = front.offsetY = WHEEL_RADIUS;
   rear.offsetZ = WHEEL_BASE / 2;
   front.offsetZ = -WHEEL_BASE / 2;
-  const bike = [rider, crank, rear, front];
+  const bike = [bikeFrame, crank, rear, front];
+  const body = BODY_PARTS.map(pose);
   const camera: Mutable<Camera> = {
     x: 0,
     y: 0,
@@ -124,7 +129,17 @@ export function createFramer(
     time: 0,
     shade: 0,
     camera,
-    poses: [world, shadow, rider, crank, rear, front, ...dust, ...streaks],
+    poses: [
+      world,
+      shadow,
+      bikeFrame,
+      crank,
+      rear,
+      front,
+      ...body,
+      ...dust,
+      ...streaks,
+    ],
   };
 
   return (ride, time) => {
@@ -136,17 +151,26 @@ export function createFramer(
     last.time = ride.time;
     last.landings = ride.landings;
 
-    for (const part of bike) {
+    const roll = -ride.lean * Math.min(0.75, ride.speed * 0.04);
+    const sway = rock(ride);
+    const place = (part: typeof shadow, partRoll: number) => {
       part.x = ride.x;
       part.y = ride.y;
       part.z = -ride.p;
       part.yaw = -ride.heading;
       part.pitch = ride.pitch;
-      part.roll = -ride.steer * Math.min(0.75, ride.speed * 0.04);
+      part.roll = partRoll;
+    };
+    for (const part of bike) place(part, roll + sway);
+    // Torso and head lean against the rocking bike that the limbs hold on to.
+    const twist = -1.35 * sway;
+    for (let i = 0; i < body.length; i++) {
+      place(body[i]!, roll + sway + (i < 2 ? twist : 0));
     }
-    // The frame and rider squash into the wheels on impact.
-    rider.y -= 0.16 * ride.impact;
-    crank.y -= 0.08 * ride.impact;
+    poseBody(ride, body, twist);
+    // The frame squashes into the wheels on impact.
+    bikeFrame.y -= 0.07 * ride.impact;
+    crank.y -= 0.07 * ride.impact;
     crank.spin = -ride.crank;
     rear.spin = front.spin = -ride.wheel;
     shadow.x = ride.x;
@@ -178,7 +202,7 @@ export function createFramer(
     camera.targetY = ride.camY + 0.6 + shake +
       7 * slope;
     camera.targetZ = -(ride.p + cos * 7);
-    camera.roll = -ride.steer * 0.11 * ride.camFast;
+    camera.roll = -ride.lean * 0.11 * ride.camFast;
     camera.fovY = 0.95 + 0.65 * ride.camFast + 0.12 * ride.impact;
     return frame;
   };

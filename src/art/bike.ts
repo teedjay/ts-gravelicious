@@ -1,6 +1,11 @@
 import {
+  ARM,
+  BODY_PARTS,
   CRANK_HEIGHT,
+  CRANK_LENGTH,
+  LEG,
   type Mesh,
+  TORSO,
   WHEEL_BASE,
   WHEEL_RADIUS,
 } from "../contracts.ts";
@@ -13,7 +18,7 @@ const SKIN: Vec3 = [0.9, 0.68, 0.52];
 const HELMET: Vec3 = [0.98, 0.95, 0.9];
 
 /** Faces -z, with the ground at y = 0. */
-export function createRider(): Mesh {
+export function createBike(): Mesh {
   const b = createBuilder();
   const half = WHEEL_BASE / 2;
   const rear: Vec3 = [0, WHEEL_RADIUS, half];
@@ -29,14 +34,37 @@ export function createRider(): Mesh {
   b.beam(head, front, 0.06, DARK);
   b.beam([0, 0.99, 0.34], [0, 0.99, 0.08], 0.13, DARK);
   b.beam([-0.27, 1.02, -0.42], [0.27, 1.02, -0.42], 0.05, DARK);
-  b.beam([0, 1.03, 0.2], [0, 1.45, -0.16], 0.34, JERSEY);
-  for (const side of [-1, 1]) {
-    b.beam([side * 0.2, 1.4, -0.12], [side * 0.25, 1.05, -0.4], 0.09, SKIN);
-    b.beam([side * 0.11, 1.0, 0.16], [side * 0.13, 0.75, -0.16], 0.15, DARK);
-  }
-  b.beam([0, 1.47, -0.2], [0, 1.62, -0.28], 0.17, SKIN);
-  b.beam([0, 1.64, -0.14], [0, 1.67, -0.4], 0.23, HELMET);
   return b.build();
+}
+
+/** One mesh per body part, in order; each has its joint at the origin. */
+export function createBody(): Mesh[] {
+  return BODY_PARTS.map((name) => {
+    const b = createBuilder();
+    if (name === "torso") {
+      b.beam([0, -0.08, 0], [0, 0.16, 0], 0.27, DARK);
+      b.beam([0, 0.14, 0], [0, TORSO + 0.04, 0], 0.3, JERSEY);
+      b.beam([-0.21, TORSO, 0], [0.21, TORSO, 0], 0.16, JERSEY); // shoulders
+      b.beam([0, 0.2, 0.17], [0, 0.4, 0.17], 0.12, FRAME); // back pocket
+    } else if (name === "head") {
+      b.beam([0, -0.04, 0], [0, 0.22, -0.02], 0.18, SKIN);
+      b.beam([0, 0.26, 0.15], [0, 0.26, -0.14], 0.2, HELMET);
+      b.beam([0, 0.36, 0.14], [0, 0.35, -0.1], 0.07, FRAME); // helmet stripe
+    } else if (name.startsWith("thigh")) {
+      b.beam([0, 0.03, 0], [0, -LEG * 0.75, 0], 0.16, DARK);
+      b.beam([0, -LEG * 0.75, 0], [0, -LEG - 0.03, 0], 0.13, SKIN);
+    } else if (name.startsWith("shin")) {
+      b.beam([0, 0, 0], [0, -LEG * 0.7, 0], 0.11, SKIN);
+      b.beam([0, -LEG * 0.7, 0], [0, -LEG, 0], 0.1, HELMET); // sock
+      b.beam([0, -LEG, 0.08], [0, -LEG - 0.02, -0.2], 0.09, FRAME); // shoe
+    } else if (name.startsWith("upper")) {
+      b.beam([0, 0.03, 0], [0, -ARM - 0.02, 0], 0.12, JERSEY);
+    } else {
+      b.beam([0, 0, 0], [0, -ARM, 0], 0.085, SKIN);
+      b.beam([0, -ARM + 0.06, 0], [0, -ARM - 0.05, 0], 0.11, DARK); // glove
+    }
+    return b.build();
+  });
 }
 
 /** Spins around the x axis at the origin. */
@@ -44,8 +72,13 @@ export function createCrank(): Mesh {
   const b = createBuilder();
   for (const side of [-1, 1]) {
     const x = side * 0.1;
-    b.beam([x, 0, 0], [x, side * 0.17, 0], 0.04, DARK);
-    b.beam([x, side * 0.17, 0], [side * 0.2, side * 0.17, 0], 0.09, HELMET);
+    b.beam([x, 0, 0], [x, side * CRANK_LENGTH, 0], 0.04, DARK);
+    b.beam(
+      [x, side * CRANK_LENGTH, 0],
+      [side * 0.2, side * CRANK_LENGTH, 0],
+      0.09,
+      HELMET,
+    );
   }
   return b.build();
 }

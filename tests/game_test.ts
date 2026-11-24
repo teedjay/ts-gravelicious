@@ -1,7 +1,20 @@
-import type { Input, Level, Road } from "../src/contracts.ts";
+import {
+  ARM,
+  BODY_PARTS,
+  CRANK_LENGTH,
+  type FrameState,
+  type Input,
+  LEG,
+  type Level,
+  type Pose,
+  type Road,
+  TORSO,
+} from "../src/contracts.ts";
+import { createFramer } from "../src/game/frame.ts";
 import { createFpsCounter } from "../src/game/fps.ts";
 import { createLevel } from "../src/game/level.ts";
 import { advance, type Ride, startRide } from "../src/game/ride.ts";
+import { type Mat4, model } from "../src/gpu/matrix.ts";
 import { assert } from "./assert.ts";
 
 const IDLE: Input = {
@@ -206,6 +219,76 @@ Deno.test("steering follows the keys", () => {
   const moving = run(startRide(level), level, { ...IDLE, hard: true }, 1);
   assert(run(moving, level, { ...IDLE, right: true }, 0.5).x > moving.x);
   assert(run(moving, level, { ...IDLE, left: true }, 0.5).x < moving.x);
+});
+
+Deno.test("letting go straightens up gently, and counter-steering is faster", () => {
+  const level = createLevel(1);
+  const start = run(startRide(level), level, { ...IDLE, hard: true }, 1);
+  const leaning = run(start, level, { ...IDLE, hard: true, right: true }, 0.5);
+  assert(leaning.lean > 0.9, `Lean ${leaning.lean}`);
+  const timeTo = (input: Input) => {
+    let ride = leaning;
+    let time = 0;
+    for (; ride.lean > 0.1 && time < 3; time += DT) {
+      ride = advance(ride, input, level, DT);
+    }
+    return time;
+  };
+  const released = timeTo({ ...IDLE, hard: true });
+  const countered = timeTo({ ...IDLE, hard: true, left: true });
+  assert(released > 0.7 && released < 1.2, `Released: ${released} s`);
+  assert(countered < released / 3, `Countered: ${countered} s`);
+});
+
+Deno.test("the rider crouches with speed, and hands and feet stay attached", () => {
+  const level = createLevel(1);
+  const frameOf = createFramer(level);
+  const first = 6; // the body follows the bike's parts
+  const part = (frame: FrameState, name: (typeof BODY_PARTS)[number]) =>
+    frame.poses[first + BODY_PARTS.indexOf(name)]!;
+  /** A point on a part, in the world. */
+  const at = (pose: Pose, y: number, x = 0): number[] => {
+    const m: Mat4 = new Float32Array(16);
+    model(m, pose);
+    return [0, 1, 2].map((i) => m[i]! * x + m[4 + i]! * y + m[12 + i]!);
+  };
+  const near = (actual: number[], expected: number[], what: string) => {
+    const gap = Math.hypot(...actual.map((v, i) => v - expected[i]!));
+    assert(gap < 0.06, `${what} is ${gap} m off`);
+  };
+  let ride = startRide(level);
+  const slow =
+    part(frameOf(run(ride, level, { ...IDLE, easy: true }, 1), 0), "torso")
+      .spin;
+  let fastest = 0;
+  for (let i = 0; i < 40 * 60; i++) {
+    ride = advance(ride, autopilot(ride, level), level, DT);
+    const frame = frameOf(ride, 0);
+    assert(frame.poses.every((p) => Number.isFinite(p.spin + p.offsetY)));
+    fastest = Math.min(fastest, part(frame, "torso").spin);
+    if (ride.impact > 0.1) continue; // the body may give way in a crash landing
+    const bike = frame.poses[2]!, crank = frame.poses[3]!;
+    const onBike = (x: number, y: number, z: number) =>
+      at({ ...bike, offsetY: 0, offsetZ: z }, y, x);
+    for (const [side, name] of [[1, "Right"], [-1, "Left"]] as const) {
+      const torso = part(frame, "torso");
+      const upper = part(frame, `upperArm${name}`);
+      const fore = part(frame, `forearm${name}`);
+      const thigh = part(frame, `thigh${name}`);
+      const shin = part(frame, `shin${name}`);
+      near(at(upper, 0), at(torso, TORSO, side * 0.19), "Shoulder");
+      near(at(upper, -ARM), at(fore, 0), "Elbow");
+      near(at(fore, -ARM), onBike(side * 0.23, 1.07, -0.42), "Hand");
+      near(at(thigh, 0), at(torso, 0, side * 0.1), "Hip");
+      near(at(thigh, -LEG), at(shin, 0), "Knee");
+      const pedal = at(crank, side * CRANK_LENGTH, side * 0.16);
+      const foot = at(shin, -LEG);
+      const gap = Math.hypot(...foot.map((v, i) => v - pedal[i]!));
+      assert(gap < 0.13, `Foot is ${gap} m off`); // the ankle is 7 cm up
+    }
+    assert(part(frame, "shinRight").offsetZ < 0, "Knees point forward");
+  }
+  assert(fastest < slow - 0.3, `Torso ${slow} to ${fastest}`);
 });
 
 Deno.test("holding jump jumps once and lands again", () => {

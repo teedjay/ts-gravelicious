@@ -65,7 +65,7 @@ export function view(out: Mat4, c: Camera): void {
   out[15] = 1;
 }
 
-/** translate * yaw * pitch * roll * offset * spin * scale */
+/** translate * yaw * pitch * roll * offset * spin * tilt * scale */
 export function model(out: Mat4, q: Pose): void {
   const cy = Math.cos(q.yaw), sy = Math.sin(q.yaw);
   const cp = Math.cos(q.pitch), sp = Math.sin(q.pitch);
@@ -76,20 +76,23 @@ export function model(out: Mat4, q: Pose): void {
   const bx = -cy * sr + sy * sp * cr, by = cp * cr;
   const bz = sy * sr + cy * sp * cr;
   const cx = sy * cp, cY = -sp, cz = cy * cp;
-  out[0] = ax * q.scale;
-  out[1] = ay * q.scale;
-  out[2] = az * q.scale;
+  // Columns after the spin, which keeps the first one
+  const dx = bx * cs + cx * ss, dy = by * cs + cY * ss, dz = bz * cs + cz * ss;
+  const ct = Math.cos(q.tilt) * q.scale, st = Math.sin(q.tilt) * q.scale;
+  out[0] = ax * ct + dx * st;
+  out[1] = ay * ct + dy * st;
+  out[2] = az * ct + dz * st;
   out[3] = 0;
-  out[4] = (bx * cs + cx * ss) * q.scale;
-  out[5] = (by * cs + cY * ss) * q.scale;
-  out[6] = (bz * cs + cz * ss) * q.scale;
+  out[4] = dx * ct - ax * st;
+  out[5] = dy * ct - ay * st;
+  out[6] = dz * ct - az * st;
   out[7] = 0;
   out[8] = (cx * cs - bx * ss) * q.scale;
   out[9] = (cY * cs - by * ss) * q.scale;
   out[10] = (cz * cs - bz * ss) * q.scale;
   out[11] = 0;
-  out[12] = q.x + bx * q.offsetY + cx * q.offsetZ;
-  out[13] = q.y + by * q.offsetY + cY * q.offsetZ;
-  out[14] = q.z + bz * q.offsetY + cz * q.offsetZ;
+  out[12] = q.x + ax * q.offsetX + bx * q.offsetY + cx * q.offsetZ;
+  out[13] = q.y + ay * q.offsetX + by * q.offsetY + cY * q.offsetZ;
+  out[14] = q.z + az * q.offsetX + bz * q.offsetY + cz * q.offsetZ;
   out[15] = 1;
 }
