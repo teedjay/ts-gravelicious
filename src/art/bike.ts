@@ -48,6 +48,7 @@ export function createBody(): Mesh[] {
       b.beam([0, 0.2, 0.17], [0, 0.4, 0.17], 0.12, FRAME); // back pocket
     } else if (name === "head") {
       b.beam([0, -0.04, 0], [0, 0.22, -0.02], 0.18, SKIN);
+      b.beam([-0.1, 0.12, -0.1], [0.1, 0.12, -0.1], 0.07, DARK); // glasses
       b.beam([0, 0.26, 0.15], [0, 0.26, -0.14], 0.2, HELMET);
       b.beam([0, 0.36, 0.14], [0, 0.35, -0.1], 0.07, FRAME); // helmet stripe
     } else if (name.startsWith("thigh")) {

@@ -119,7 +119,8 @@ export function poseBody(
   const hipZ = 0.24 - 0.17 * stand + 0.07 * tuck + 0.1 * brace + 0.06 * float;
   const bent = 0.7 + 0.28 * effort + 0.5 * tuck + 0.25 * impact -
     0.2 * brace - 0.1 * float + 0.07 * effort * stroke;
-  const lean = Math.min(bent, 1.42) * (1 - joy) + 0.1 * joy;
+  const lean = Math.min(bent, 1.42) * (1 - joy) +
+    (0.05 + 0.9 * ride.pitch) * joy;
   const shoulderY = hipY + Math.cos(lean) * TORSO;
   const shoulderZ = hipZ - Math.sin(lean) * TORSO;
   torso.offsetY = hipY;
@@ -134,7 +135,8 @@ export function poseBody(
   const footZ = -CRANK_LENGTH * Math.sin(ride.crank);
   const ankle = CRANK_HEIGHT + ANKLE - squash;
   const sin = Math.sin(twist), cos = Math.cos(twist);
-  const handY = HAND_Y - squash + joy * (shoulderY + 0.5 - HAND_Y);
+  const pump = 0.08 * Math.sin(ride.afterFinish * 8); // celebrating
+  const handY = HAND_Y - squash + joy * (shoulderY + 0.5 + pump - HAND_Y);
   const handZ = HAND_Z + joy * (shoulderZ - 0.12 - HAND_Z);
   const limbs = (
     side: number,

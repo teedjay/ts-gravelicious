@@ -291,6 +291,71 @@ Deno.test("the rider crouches with speed, and hands and feet stay attached", () 
   assert(fastest < slow - 0.3, `Torso ${slow} to ${fastest}`);
 });
 
+Deno.test("the camera moves to the side of the turn, gently, and back behind", () => {
+  const level = createLevel(1);
+  const frameOf = createFramer(level);
+  const start = run(startRide(level), level, { ...IDLE, hard: true }, 3);
+  /** Sideways from behind the rider; negative is left. */
+  const side = (ride: Ride) => {
+    const { camera } = frameOf(ride, 0);
+    const dx = camera.x - ride.x, dp = -camera.z - ride.p;
+    return dx * Math.cos(ride.camHeading) - dp * Math.sin(ride.camHeading);
+  };
+  for (const [input, sign] of [["left", -1], ["right", 1]] as const) {
+    let ride = start;
+    let last = side(ride);
+    for (let i = 0; i < 4 * 60; i++) {
+      const turning = i < 40;
+      ride = advance(
+        ride,
+        { ...IDLE, hard: true, [input]: turning },
+        level,
+        DT,
+      );
+      const now = side(ride);
+      assert(Math.abs(now - last) < 0.06, `Camera jumps ${now - last} m`);
+      last = now;
+      if (i === 39) {
+        assert(now * sign > 0.9 && now * sign < 1.5, `Swing ${now}`);
+      }
+    }
+    assert(Math.abs(last) < 0.1, `Still ${last} m aside`);
+  }
+});
+
+Deno.test("after the finish the camera circles smoothly from left to right", () => {
+  const level = createLevel(1);
+  const frameOf = createFramer(level);
+  let ride = startRide(level);
+  while (!ride.finished) {
+    ride = advance(ride, autopilot(ride, level), level, DT);
+  }
+  frameOf(ride, 0);
+  let last: number[] | undefined;
+  let leftmost = 0, side = 0;
+  let stopped = 0, settled = 0; // frames
+  for (let i = 0; i < 10 * 60; i++) {
+    ride = advance(ride, IDLE, level, DT);
+    if (ride.speed > 0.05) stopped = i;
+    const { camera } = frameOf(ride, 0);
+    const dx = camera.x - ride.x, dp = -camera.z - ride.p;
+    side = dx * Math.cos(ride.camHeading) - dp * Math.sin(ride.camHeading);
+    if (i < 4 * 60) leftmost = Math.min(leftmost, side);
+    const at = [dx, camera.y - ride.y, dp];
+    if (last) {
+      const move = Math.hypot(...at.map((v, axis) => v - last![axis]!));
+      assert(move < 0.16, `Camera jumps ${move} m at ${i}`);
+      if (move > 0.0005) settled = i;
+    }
+    last = at;
+  }
+  assert(
+    Math.abs(stopped - settled) < 20,
+    `Stop ${stopped}, camera ${settled}`,
+  );
+  assert(ride.speed === 0 && leftmost < -2.5 && side > 2.5);
+});
+
 Deno.test("holding jump jumps once and lands again", () => {
   const level = createLevel(1);
   let ride = run(startRide(level), level, { ...IDLE, easy: true }, 1);

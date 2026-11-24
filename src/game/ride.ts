@@ -5,6 +5,8 @@ export interface Ride {
   readonly time: number; // seconds since the first pedal stroke
   readonly started: boolean;
   readonly finished: boolean;
+  readonly afterFinish: number; // seconds
+  readonly finishSpeed: number; // on crossing the line
   readonly x: number;
   readonly p: number;
   readonly y: number;
@@ -34,6 +36,7 @@ export interface Ride {
   readonly hits: number; // obstacles hit so far
   readonly grace: number; // seconds until obstacles can hit again
   readonly camHeading: number;
+  readonly camSwing: number; // -1 left .. 1 right, follows the steering
   readonly camY: number;
   readonly camPitch: number;
   readonly shade: number; // 0..1, inside the forest
@@ -46,6 +49,8 @@ const JUMP = 8;
 // Per second. Letting go straightens up gently; steering the other way is quick.
 const STEER_PRESS = 16;
 const STEER_RELEASE = 3.3;
+/** From the finish line to a full stop. */
+export const STOP_SECONDS = 5.5;
 const CONTACT = 0.15; // below this gap the tires still grip
 const MAX_HEADING = 1.3; // never turns back
 
@@ -62,6 +67,8 @@ export function startRide(level: Level): Ride {
     time: 0,
     started: false,
     finished: false,
+    afterFinish: 0,
+    finishSpeed: 0,
     x,
     p: 0,
     y,
@@ -91,6 +98,7 @@ export function startRide(level: Level): Ride {
     hits: 0,
     grace: 0,
     camHeading: gravel.headingAt(0),
+    camSwing: 0,
     camY: y,
     camPitch: 0,
     shade: 0,
@@ -152,13 +160,20 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
   if (grip) {
     if (hard) speed += Math.min(7, 90 / Math.max(speed, 1)) * dt;
     if (easy) speed += Math.min(4, 45 / Math.max(speed, 1)) * dt;
-    if (input.brake || r.finished) speed -= 11 * dt;
+    if (input.brake) speed -= 11 * dt;
     if (r.offRoad) speed -= speed * 0.22 * dt;
     speed -= (0.4 + SLOPE_PULL * grade) * dt;
   }
   // Packed single track rolls faster than loose gravel.
   const drag = under.kind === "track" && !r.offRoad ? 0.006 : 0.0075;
   speed = Math.max(0, speed - drag * speed * speed * dt);
+
+  // After the finish the bike rolls out, and stops after an exact time.
+  const afterFinish = r.finished ? r.afterFinish + dt : 0;
+  if (r.finished) {
+    const left = Math.max(0, 1 - afterFinish / STOP_SECONDS);
+    speed = r.finishSpeed * left * Math.sqrt(left);
+  }
 
   // Movement
   let x = r.x + dirX * speed * dt;
@@ -236,6 +251,8 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
     : clamp(vy / Math.max(speed, 8), -0.7, 0.7);
   return {
     time: r.finished ? r.time : r.time + dt,
+    afterFinish,
+    finishSpeed: r.finished ? r.finishSpeed : speed,
     started,
     finished,
     x,
@@ -268,6 +285,13 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
     hits,
     grace,
     camHeading: approach(r.camHeading, course, 5, dt),
+    // Follows the lean, which is already smooth, so it starts and stops softly.
+    camSwing: approach(
+      r.camSwing,
+      r.lean * Math.min(1, speed / 12),
+      5,
+      dt,
+    ),
     camY: approach(r.camY, y, 9, dt),
     camPitch: approach(r.camPitch, slopeAhead, 4, dt),
     shade: approach(

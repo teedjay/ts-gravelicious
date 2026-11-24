@@ -12,7 +12,7 @@ import {
 } from "../contracts.ts";
 import { poseBody, rock } from "./body.ts";
 import { createRandom } from "./random.ts";
-import type { Ride } from "./ride.ts";
+import { type Ride, STOP_SECONDS } from "./ride.ts";
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
@@ -30,6 +30,13 @@ const pose = (): Mutable<Pose> => ({
   tilt: 0,
   scale: 1,
 });
+
+const SWING_ANGLE = 15 * Math.PI / 180; // around the rider, in a turn
+const ORBIT_START = 1; // seconds after the finish; ends as the rider stops
+const ORBIT_ANGLE = 4.1; // radians from behind; left is 1.6, front 3.1, right 4.7
+
+/** Smooth from 0 to 1, with a soft start and stop. */
+const ease = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
 
 /** Returns a function that fills and returns one reused FrameState. */
 export function createFramer(
@@ -191,19 +198,43 @@ export function createFramer(
     // The camera sits above the slope and looks down it, a little exaggerated.
     const slope = Math.tan(ride.camPitch * 1.25);
     const back = 5.6 - ride.camFast * 0.8; // closer when fast, as the view widens
-    camera.x = ride.x - sin * back;
-    const cameraP = ride.p - cos * back;
+    // After the finish it circles the rider: left side, front, right side.
+    const t = Math.min(
+      1,
+      Math.max(0, ride.afterFinish - ORBIT_START) /
+        (STOP_SECONDS - ORBIT_START),
+    );
+    const orbit = ease(t);
+    const close = ease(Math.min(1, t * 2.5));
+    const mix = (from: number, to: number) => from + (to - from) * close;
+    // In a turn, camera and target both circle the rider, at the same distance.
+    const swing = SWING_ANGLE * ride.camSwing * (1 - close);
+    const angle = ORBIT_ANGLE * orbit - swing;
+    const away = mix(back, 3.6);
+    const behind = -Math.cos(angle) * away, right = -Math.sin(angle) * away;
+    const cameraP = ride.p + behind * cos - right * sin;
+    // Stays out of the crowd.
+    const road = level.nearestRoad(ride.x, ride.p);
+    const reach = road.halfWidth + road.verge;
+    const middle = road.xAt(cameraP);
+    const free = ride.x + behind * sin + right * cos;
+    camera.x = mix(
+      free,
+      Math.max(middle - reach, Math.min(middle + reach, free)),
+    );
     camera.z = -cameraP;
     camera.y = Math.max(
-      ride.camY + 2.7 - 0.5 * ride.camFast - dip - back * slope,
-      level.groundAt(camera.x, cameraP) + 1.2,
+      ride.camY +
+        mix(2.7 - 0.5 * ride.camFast - dip - back * slope, 1.5),
+      level.groundAt(camera.x, cameraP) + mix(1.2, 0.7),
     );
-    camera.targetX = ride.x + sin * 7;
-    camera.targetY = ride.camY + 0.6 + shake +
-      7 * slope;
-    camera.targetZ = -(ride.p + cos * 7);
-    camera.roll = -ride.lean * 0.11 * ride.camFast;
-    camera.fovY = 0.95 + 0.65 * ride.camFast + 0.12 * ride.impact;
+    const look = mix(7, 0);
+    const lookAngle = ride.camHeading - swing;
+    camera.targetX = ride.x + Math.sin(lookAngle) * look;
+    camera.targetY = ride.camY + mix(0.6, 1.15) + shake + look * slope;
+    camera.targetZ = -(ride.p + Math.cos(lookAngle) * look);
+    camera.roll = -ride.lean * 0.11 * ride.camFast * (1 - close);
+    camera.fovY = mix(0.95 + 0.65 * ride.camFast + 0.12 * ride.impact, 0.95);
     return frame;
   };
 }

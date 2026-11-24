@@ -278,7 +278,7 @@ export function createLevel(seed: number): Level {
 
   const crowds = [
     { from: -8, to: 35 },
-    { from: LENGTH - 70, to: LENGTH + 45 },
+    { from: LENGTH - 70, to: LENGTH + 75 },
     ...lips.filter((lip, i) => lip.road === gravel && i % 5 === 2)
       .map((lip) => ({ from: lip.p - 8, to: lip.p + 22 })),
     ...forks.filter((_, i) => i % 2 === 1)
