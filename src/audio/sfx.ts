@@ -30,3 +30,35 @@ export function playHit({ context, sfx }: AudioBus): void {
   noise.connect(noiseGain).connect(sfx);
   noise.start(now);
 }
+
+/** A quick rising tone. */
+export function playJump({ context, sfx }: AudioBus): void {
+  sweep(context, sfx, "triangle", 220, 620, 0.16, 0.35);
+}
+
+/** A low thump; strength is 0..1. */
+export function playLand({ context, sfx }: AudioBus, strength: number): void {
+  sweep(context, sfx, "sine", 150, 38, 0.22, 0.4 + 0.6 * strength);
+}
+
+function sweep(
+  context: AudioContext,
+  output: AudioNode,
+  type: OscillatorType,
+  from: number,
+  to: number,
+  seconds: number,
+  gain: number,
+): void {
+  const now = context.currentTime;
+  const tone = new OscillatorNode(context, { type });
+  const envelope = new GainNode(context, { gain: 0 });
+  tone.frequency.setValueAtTime(from, now);
+  tone.frequency.exponentialRampToValueAtTime(to, now + seconds);
+  envelope.gain.setValueAtTime(0, now);
+  envelope.gain.linearRampToValueAtTime(gain, now + 0.005);
+  envelope.gain.exponentialRampToValueAtTime(0.001, now + seconds);
+  tone.connect(envelope).connect(output);
+  tone.start(now);
+  tone.stop(now + seconds);
+}

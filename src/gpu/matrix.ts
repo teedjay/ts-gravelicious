@@ -1,8 +1,11 @@
 // Column-major 4x4 matrices with WebGPU clip space (z in 0..1).
+// Every function writes to `out`, so that frames allocate nothing.
+import type { Camera, Pose } from "../contracts.ts";
+
 export type Mat4 = Float32Array<ArrayBuffer>;
 
-export function multiply(a: Mat4, b: Mat4): Mat4 {
-  const out = new Float32Array(16);
+/** `out` must not be `a` or `b`. */
+export function multiply(out: Mat4, a: Mat4, b: Mat4): void {
   for (let column = 0; column < 4; column++) {
     for (let row = 0; row < 4; row++) {
       let sum = 0;
@@ -10,36 +13,83 @@ export function multiply(a: Mat4, b: Mat4): Mat4 {
       out[column * 4 + row] = sum;
     }
   }
-  return out;
 }
 
 export function perspective(
+  out: Mat4,
   fovY: number,
   aspect: number,
   near: number,
   far: number,
-): Mat4 {
-  const f = 1 / Math.tan(fovY / 2);
+): void {
+  // Portrait windows keep the horizontal view instead of cropping the sides.
+  const f = Math.min(1, aspect) / Math.tan(fovY / 2);
   const depth = far / (near - far);
-  // deno-fmt-ignore
-  return new Float32Array([
-    f / aspect, 0, 0, 0,
-    0, f, 0, 0,
-    0, 0, depth, -1,
-    0, 0, near * depth, 0,
-  ]);
+  out.fill(0);
+  out[0] = f / aspect;
+  out[5] = f;
+  out[10] = depth;
+  out[11] = -1;
+  out[14] = near * depth;
 }
 
-export function translation(x: number, y: number, z: number): Mat4 {
-  return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
+/** World to view space. Positive roll turns the camera counter-clockwise. */
+export function view(out: Mat4, c: Camera): void {
+  let fx = c.targetX - c.x, fy = c.targetY - c.y, fz = c.targetZ - c.z;
+  const length = Math.hypot(fx, fy, fz);
+  fx /= length;
+  fy /= length;
+  fz /= length;
+  const flat = Math.hypot(fx, fz);
+  // right = forward x up, up = right x forward
+  const rx = -fz / flat, rz = fx / flat;
+  const ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+  const cos = Math.cos(c.roll), sin = Math.sin(c.roll);
+  const sx = rx * cos + ux * sin, sy = uy * sin, sz = rz * cos + uz * sin;
+  const tx = ux * cos - rx * sin, ty = uy * cos, tz = uz * cos - rz * sin;
+  out[0] = sx;
+  out[1] = tx;
+  out[2] = -fx;
+  out[3] = 0;
+  out[4] = sy;
+  out[5] = ty;
+  out[6] = -fy;
+  out[7] = 0;
+  out[8] = sz;
+  out[9] = tz;
+  out[10] = -fz;
+  out[11] = 0;
+  out[12] = -(sx * c.x + sy * c.y + sz * c.z);
+  out[13] = -(tx * c.x + ty * c.y + tz * c.z);
+  out[14] = fx * c.x + fy * c.y + fz * c.z;
+  out[15] = 1;
 }
 
-export function rotationX(angle: number): Mat4 {
-  const c = Math.cos(angle), s = Math.sin(angle);
-  return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]);
-}
-
-export function rotationY(angle: number): Mat4 {
-  const c = Math.cos(angle), s = Math.sin(angle);
-  return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]);
+/** translate * yaw * pitch * roll * offset * spin * scale */
+export function model(out: Mat4, q: Pose): void {
+  const cy = Math.cos(q.yaw), sy = Math.sin(q.yaw);
+  const cp = Math.cos(q.pitch), sp = Math.sin(q.pitch);
+  const cr = Math.cos(q.roll), sr = Math.sin(q.roll);
+  const cs = Math.cos(q.spin), ss = Math.sin(q.spin);
+  // Columns of yaw * pitch * roll
+  const ax = cy * cr + sy * sp * sr, ay = cp * sr, az = -sy * cr + cy * sp * sr;
+  const bx = -cy * sr + sy * sp * cr, by = cp * cr;
+  const bz = sy * sr + cy * sp * cr;
+  const cx = sy * cp, cY = -sp, cz = cy * cp;
+  out[0] = ax * q.scale;
+  out[1] = ay * q.scale;
+  out[2] = az * q.scale;
+  out[3] = 0;
+  out[4] = (bx * cs + cx * ss) * q.scale;
+  out[5] = (by * cs + cY * ss) * q.scale;
+  out[6] = (bz * cs + cz * ss) * q.scale;
+  out[7] = 0;
+  out[8] = (cx * cs - bx * ss) * q.scale;
+  out[9] = (cY * cs - by * ss) * q.scale;
+  out[10] = (cz * cs - bz * ss) * q.scale;
+  out[11] = 0;
+  out[12] = q.x + bx * q.offsetY + cx * q.offsetZ;
+  out[13] = q.y + by * q.offsetY + cY * q.offsetZ;
+  out[14] = q.z + bz * q.offsetY + cz * q.offsetZ;
+  out[15] = 1;
 }

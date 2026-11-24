@@ -1,20 +1,38 @@
 // Composition root: wires the modules together and runs the frame loop.
-import { createCube } from "./art/cube.ts";
+import {
+  createCrank,
+  createDust,
+  createRider,
+  createShadow,
+  createStreak,
+  createWheel,
+} from "./art/bike.ts";
+import { createWorld } from "./art/world.ts";
 import { createAudioBus } from "./audio/bus.ts";
 import { startMusic } from "./audio/music.ts";
-import { playHit } from "./audio/sfx.ts";
-import type { AudioBus } from "./contracts.ts";
+import { playHit, playJump, playLand } from "./audio/sfx.ts";
+import {
+  type AudioBus,
+  DUST_COUNT,
+  type Mesh,
+  STREAK_COUNT,
+} from "./contracts.ts";
 import { createFpsCounter } from "./game/fps.ts";
-import { hit, initialState, step } from "./game/state.ts";
+import { createFramer } from "./game/frame.ts";
+import { createLevel } from "./game/level.ts";
+import { advance, type Ride, startRide } from "./game/ride.ts";
 import { createRenderer } from "./gpu/renderer.ts";
+
+const SEED = 1;
+const HUD_INTERVAL = 100; // ms
 
 const canvas = document.querySelector("canvas")!;
 const hint = document.getElementById("hint")!;
 const fpsLabel = document.getElementById("fps")!;
+const hud = document.getElementById("hud")!;
 const errorBox = document.getElementById("error")!;
 
 let failed = false;
-let state = initialState;
 let audio: AudioBus | undefined;
 
 function fail(message: string): void {
@@ -22,50 +40,116 @@ function fail(message: string): void {
   failed = true;
   errorBox.textContent = message;
   errorBox.hidden = false;
-  canvas.hidden = hint.hidden = fpsLabel.hidden = true;
+  canvas.hidden =
+    hint.hidden =
+    fpsLabel.hidden =
+    hud.hidden =
+      true;
   audio?.context.close();
 }
 
-// The first interaction starts audio; browsers block it before that.
+// Must be called from a user gesture; browsers block audio before that.
 // Audio failures must never stop the game.
-function interact(): void {
+function startAudio(): void {
   if (failed) return;
-  hint.hidden = true;
-  state = hit(state);
   try {
     if (!audio) {
       audio = createAudioBus();
       startMusic(audio);
     }
     audio.context.resume().catch(console.warn);
-    playHit(audio);
   } catch (error) {
     console.warn("Audio unavailable:", error);
   }
 }
 
+function playEvents(before: Ride, after: Ride): void {
+  if (!audio) return;
+  try {
+    if (after.hits > before.hits) playHit(audio);
+    if (after.jumps > before.jumps) playJump(audio);
+    if (after.landings > before.landings) playLand(audio, after.impact);
+  } catch (error) {
+    console.warn("Audio unavailable:", error);
+  }
+}
+
+const input = {
+  hard: false,
+  easy: false,
+  left: false,
+  right: false,
+  brake: false,
+  jump: false,
+};
+const KEYS = new Map<string, keyof typeof input>([
+  ["KeyW", "hard"],
+  ["KeyS", "easy"],
+  ["KeyA", "left"],
+  ["KeyD", "right"],
+  ["KeyI", "brake"],
+  ["KeyO", "jump"],
+]);
+
+function hudText({ time, speed, p, finished }: Ride, length: number): string {
+  if (finished) return `FINISH ${time.toFixed(2)} s - press R`;
+  const percent = Math.floor(100 * p / length);
+  return `${time.toFixed(1)} s   ${Math.round(speed * 3.6)} km/h   ${percent}%`;
+}
+
 async function start(): Promise<void> {
-  const renderer = await createRenderer(canvas, createCube(), fail);
+  const level = createLevel(SEED);
+  const wheel = createWheel();
+  // The order is defined by FrameState.poses.
+  const renderer = await createRenderer(canvas, [
+    createWorld(level),
+    createShadow(),
+    createRider(),
+    createCrank(),
+    wheel,
+    wheel,
+    ...Array<Mesh>(DUST_COUNT).fill(createDust()),
+    ...Array<Mesh>(STREAK_COUNT).fill(createStreak()),
+  ], fail);
+  const frameOf = createFramer(level);
   const fps = createFpsCounter();
+  let ride = startRide(level);
   let previous: number | undefined;
+  let nextHud = 0;
 
   function frame(now: number): void {
     if (failed) return;
     const dt = (now - (previous ?? now)) / 1000;
     previous = now;
-    state = step(state, Math.min(dt, 0.1));
-    renderer.render(state);
+    const before = ride;
+    ride = advance(ride, input, level, Math.min(dt, 0.1));
+    playEvents(before, ride);
+    renderer.render(frameOf(ride));
+    if (now >= nextHud) {
+      nextHud = now + HUD_INTERVAL;
+      hud.textContent = hudText(ride, level.length);
+      hint.hidden = ride.started;
+    }
     const value = fps(now);
     if (value !== undefined) fpsLabel.textContent = `${value} FPS`;
     requestAnimationFrame(frame);
   }
 
-  addEventListener("pointerdown", interact);
+  addEventListener("pointerdown", startAudio);
   addEventListener("keydown", (event) => {
-    const isInput = event.code === "Space" || event.code === "Enter";
-    if (isInput && !event.repeat) interact();
+    if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+    startAudio();
+    const key = KEYS.get(event.code);
+    if (key) input[key] = true;
+    if (event.code === "KeyR") ride = startRide(level);
   });
-  hint.hidden = false;
+  addEventListener("keyup", (event) => {
+    const key = KEYS.get(event.code);
+    if (key) input[key] = false;
+  });
+  addEventListener("blur", () => {
+    for (const key of KEYS.values()) input[key] = false;
+  });
   requestAnimationFrame(frame);
 }
 

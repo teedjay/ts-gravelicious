@@ -1,0 +1,121 @@
+# Gravelicius: design brief
+
+Status: draft. **(Proposed)** marks ideas that the user has not decided yet.
+Numbers are starting points for playtesting.
+
+## Pitch
+
+Race a gravel bike from a bare Norwegian mountaintop down into deep forest, as
+fast as you can. Pick your routes, hold your line and keep the flow. Pure joyful
+arcade speed, never a simulator.
+
+## Pillars
+
+1. **It feels fast.** Exaggeration beats realism.
+2. **Flow.** A good line is rewarded; mistakes cost seconds, not the run.
+3. **Choices.** Wide and safe, or narrow and fast. There is no wrong way down.
+
+## Controls
+
+Desktop keyboard. No gears.
+
+| Key | Action                                        |
+| --- | --------------------------------------------- |
+| W   | Pedal hard                                    |
+| S   | Pedal easy                                    |
+| -   | Neither W nor S: stop pedaling and roll       |
+| A/D | Steer left/right                              |
+| I   | Brake the back wheel; with steering, it skids |
+| O   | Controlled jump, over small rocks and roots   |
+| R   | Restart, same seed **(Proposed)**             |
+
+## Speed, effort and energy (Proposed)
+
+Slope and surface set the basic speed. Pedaling adds to it.
+
+- **Heart rate** follows effort with a short delay: W raises it quickly, S holds
+  a moderate level, rolling lowers it.
+- **Energy** limits hard pedaling. It drains in the red zone, holds steady in
+  green and refills when rolling.
+- Zones: blue (rolling), green (sustainable), red (fastest, drains energy).
+- With no energy, W gives only green-zone power. The rider never stops.
+- **Flow** grows while riding the good line at speed and raises top speed a
+  little. Hitting things or leaving the trail lowers it. It is shown through
+  speed effects, not a meter.
+
+The intended rhythm: sprint on flats and climbs, recover on descents.
+
+## Mistakes (Proposed)
+
+- Off the trail: slower and bumpy, steering back is easy.
+- Small obstacles: lose speed and flow, or jump them.
+- Trees and big rocks: a crash, then back on the trail within 1.5 seconds.
+
+## Camera and speed feel
+
+Behind and above the rider, like a racing game. The view widens with speed, the
+camera leans into turns and lags slightly, and dust, speed lines, close scenery
+and wind sound exaggerate the speed. Shake and flashes stay mild.
+
+## Level
+
+About two minutes and roughly 3 km, always from start to finish.
+
+- **Gravel road:** wide, easy and forgiving, but longer.
+- **Single track:** narrow, tricky and full of obstacles, but faster when ridden
+  well.
+- Mostly downhill. Flats only where speed can be held; climbs are short, at most
+  about 5 seconds, and need active pedaling.
+
+| Zone          | Scenery                                                   |
+| ------------- | --------------------------------------------------------- |
+| Bare mountain | Rock, heather, low bushes, wide views                     |
+| Tree line     | Scattered birch and small spruce, streams                 |
+| Dense forest  | Tall spruce and pine, moss, roots, shafts of light        |
+| Valley floor  | Opening forest, a lake or farm, the finish **(Proposed)** |
+
+### Generation rules
+
+- The same seed gives the same level. Generation is pure code in `src/game`,
+  with a seeded generator and no clock or `Math.random`.
+- Routes form a graph in which every path leads forward to the finish: no cycles
+  and no dead ends.
+- There are always several routes: at least 4 forks per level **(Proposed)**.
+- Each fork is visible early enough to choose at full speed.
+- Limits on slope, curvature and climb length keep every route rideable fast.
+- Tests check these rules over many seeds.
+
+The first level has a fixed seed. Other seeds can be chosen later.
+
+## Look
+
+Cel-shaded: flat color bands, dark outlines, simple chunky shapes, strong
+silhouettes. The palette shifts with the zones. The trail must always stand out
+from its surroundings.
+
+## Sound (Proposed)
+
+Tire, wind and freewheel sounds follow speed and surface. The music grows with
+speed and flow.
+
+## HUD
+
+Time, speed, heart-rate zone, energy and progress. A best time per seed
+**(Proposed)**.
+
+## Out of scope for now
+
+Gears, realistic physics, opponents, multiplayer, phones, other biomes, menus
+beyond start and finish.
+
+## Milestones
+
+1. **Graybox ride.** One generated gravel road, bike, controls and camera. Done
+   when steering, jumping and rolling are fun with plain shapes.
+2. **Routes.** Seeded graph, forks, single track, obstacles, start, finish and
+   timer. Done when choosing a route matters.
+3. **Effort.** Heart rate, energy and flow. Keep only what adds fun.
+4. **Look.** Compare cel-shaded studies, pick one and apply it.
+5. **Slice.** Full scenery, sound, music and HUD for the two-minute run.
+
+Target: 60 FPS, within the 64 KiB budget in `CLAUDE.md`.

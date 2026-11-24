@@ -15,8 +15,8 @@
       margin: 0;
       height: 100%;
       overflow: hidden;
-      background: #05050f;
-      color: #fff;
+      background: #b3d6ed;
+      color: #12202b;
       font: 16px system-ui, sans-serif;
     }
     canvas {
@@ -26,6 +26,7 @@
       touch-action: none;
     }
     #fps,
+    #hud,
     #hint {
       position: fixed;
       pointer-events: none;
@@ -34,6 +35,12 @@
       top: 12px;
       left: 12px;
       font: 14px ui-monospace, monospace;
+    }
+    #hud {
+      top: 12px;
+      width: 100%;
+      text-align: center;
+      font: bold 28px ui-monospace, monospace;
     }
     #hint {
       bottom: 32px;
@@ -53,7 +60,11 @@
   <body>
     <canvas></canvas>
     <div id="fps"></div>
-    <div id="hint" hidden>Click, tap or press Space to start the sound</div>
+    <div id="hud"></div>
+    <div id="hint" hidden>
+      W pedal hard &middot; S pedal easy &middot; A/D steer &middot; I brake
+      &middot; O jump &middot; R restart
+    </div>
     <div id="error" role="alert" hidden></div>
     <!--SCRIPT-->
   </body>

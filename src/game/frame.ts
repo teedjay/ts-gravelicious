@@ -1,0 +1,175 @@
+import {
+  type Camera,
+  CRANK_HEIGHT,
+  DUST_COUNT,
+  type FrameState,
+  type Level,
+  type Pose,
+  STREAK_COUNT,
+  WHEEL_BASE,
+  WHEEL_RADIUS,
+} from "../contracts.ts";
+import { createRandom } from "./random.ts";
+import type { Ride } from "./ride.ts";
+
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
+const pose = (): Mutable<Pose> => ({
+  x: 0,
+  y: 0,
+  z: 0,
+  yaw: 0,
+  pitch: 0,
+  roll: 0,
+  offsetY: 0,
+  offsetZ: 0,
+  spin: 0,
+  scale: 1,
+});
+
+/** Returns a function that fills and returns one reused FrameState. */
+export function createFramer(level: Level): (ride: Ride) => FrameState {
+  const world = pose(), shadow = pose();
+  const rider = pose(), crank = pose(), rear = pose(), front = pose();
+  crank.offsetY = CRANK_HEIGHT;
+  rear.offsetY = front.offsetY = WHEEL_RADIUS;
+  rear.offsetZ = WHEEL_BASE / 2;
+  front.offsetZ = -WHEEL_BASE / 2;
+  const bike = [rider, crank, rear, front];
+  const camera: Mutable<Camera> = {
+    x: 0,
+    y: 0,
+    z: 0,
+    targetX: 0,
+    targetY: 0,
+    targetZ: 0,
+    roll: 0,
+    fovY: 1,
+  };
+  const random = createRandom(1);
+  const spread = (size: number) => (random() - 0.5) * size;
+
+  const dust = Array.from({ length: DUST_COUNT }, () => ({
+    ...pose(),
+    scale: 0,
+    age: 1,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+  }));
+  let nextDust = 0;
+  let dustDebt = 0;
+
+  function puff(ride: Ride, force: number): void {
+    const d = dust[nextDust]!;
+    nextDust = (nextDust + 1) % DUST_COUNT;
+    d.age = 0;
+    d.x = ride.x - Math.sin(ride.heading) * 0.6 + spread(0.3);
+    d.y = ride.y - ride.gap + 0.1;
+    d.z = -ride.p + Math.cos(ride.heading) * 0.6 + spread(0.3);
+    // Dragged along a little, so that it trails behind the bike.
+    d.vx = Math.sin(ride.course) * ride.speed * 0.5 + spread(force);
+    d.vy = 0.8 + random() * force * 0.5;
+    d.vz = -Math.cos(ride.course) * ride.speed * 0.5 + spread(force);
+    d.yaw = random() * 6;
+  }
+
+  function updateDust(ride: Ride, dt: number): void {
+    if (ride.landings > last.landings) {
+      for (let i = 0; i < 4 + ride.impact * 12; i++) puff(ride, 5);
+    }
+    if (ride.gap < 0.15 && ride.speed > 8) {
+      dustDebt += dt * (ride.skid ? 60 : ride.offRoad ? 30 : 18);
+    }
+    for (; dustDebt >= 1; dustDebt--) puff(ride, ride.skid ? 4 : 2);
+    for (const d of dust) {
+      d.age += dt * 1.8;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.z += d.vz * dt;
+      d.scale = d.age < 1 ? 0.28 * Math.sin(Math.PI * Math.sqrt(d.age)) : 0;
+    }
+  }
+
+  const streaks = Array.from({ length: STREAK_COUNT }, () => ({
+    ...pose(),
+    scale: 0,
+    z: 1e6, // behind the rider, so it respawns
+  }));
+
+  function updateStreaks(ride: Ride): void {
+    const strength = Math.max(0, ride.camFast - 0.55) / 0.45;
+    const sin = Math.sin(ride.course), cos = Math.cos(ride.course);
+    for (const s of streaks) {
+      const ahead = (s.x - ride.x) * sin + (-s.z - ride.p) * cos;
+      if (ahead < -6 || ahead > 60) {
+        const distance = 12 + random() * 35;
+        // Beside the road, so that the view ahead stays clear.
+        const side = (random() < 0.5 ? -1 : 1) * (3 + random() * 4);
+        s.x = ride.x + sin * distance + cos * side;
+        s.z = -(ride.p + cos * distance - sin * side);
+        s.y = ride.y + ride.pitch * distance + 0.5 + random() * 3.5;
+        s.yaw = -ride.course;
+        s.pitch = ride.pitch;
+      }
+      s.scale = strength;
+    }
+  }
+
+  const last = { time: 0, landings: 0 };
+  const frame = {
+    camera,
+    poses: [world, shadow, rider, crank, rear, front, ...dust, ...streaks],
+  };
+
+  return (ride) => {
+    // A restart moves time backward.
+    updateDust(ride, Math.max(0, ride.time - last.time));
+    updateStreaks(ride);
+    last.time = ride.time;
+    last.landings = ride.landings;
+
+    for (const part of bike) {
+      part.x = ride.x;
+      part.y = ride.y;
+      part.z = -ride.p;
+      part.yaw = -ride.heading;
+      part.pitch = ride.pitch;
+      part.roll = -ride.steer * Math.min(0.75, ride.speed * 0.04);
+    }
+    // The frame and rider squash into the wheels on impact.
+    rider.y -= 0.16 * ride.impact;
+    crank.y -= 0.08 * ride.impact;
+    crank.spin = -ride.crank;
+    rear.spin = front.spin = -ride.wheel;
+    shadow.x = ride.x;
+    shadow.y = ride.y - ride.gap + 0.04;
+    shadow.z = -ride.p;
+    shadow.yaw = -ride.heading;
+    // Lies on the slope even while the bike is in the air.
+    const ahead = level.groundAt(
+      ride.x + Math.sin(ride.heading),
+      ride.p + Math.cos(ride.heading),
+    );
+    shadow.pitch = Math.atan(ahead - (ride.y - ride.gap));
+
+    const sin = Math.sin(ride.camHeading), cos = Math.cos(ride.camHeading);
+    // Landings push the camera down, with a short, mild shake.
+    const dip = 0.7 * ride.impact;
+    const shake = 0.12 * ride.impact * Math.sin(ride.time * 70);
+    const back = 5.6 - ride.camFast * 0.8; // closer when fast, as the view widens
+    camera.x = ride.x - sin * back;
+    const cameraP = ride.p - cos * back;
+    camera.z = -cameraP;
+    camera.y = Math.max(
+      ride.camY + 2.7 - 0.5 * ride.camFast - dip,
+      level.groundAt(camera.x, cameraP) + 1.2,
+    );
+    camera.targetX = ride.x + sin * 7;
+    camera.targetY = ride.camY + 0.6 + shake + 7 * Math.tan(ride.camPitch);
+    camera.targetZ = -(ride.p + cos * 7);
+    camera.roll = -ride.steer * 0.11 * ride.camFast;
+    camera.fovY = 0.95 + 0.65 * ride.camFast + 0.12 * ride.impact;
+    return frame;
+  };
+}

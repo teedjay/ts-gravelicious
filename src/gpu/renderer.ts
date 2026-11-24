@@ -1,20 +1,15 @@
 import { FLOATS_PER_VERTEX, type Mesh, type Renderer } from "../contracts.ts";
-import shader from "../shaders/cube.wgsl" with { type: "text" };
-import {
-  multiply,
-  perspective,
-  rotationX,
-  rotationY,
-  translation,
-} from "./matrix.ts";
+import shader from "../shaders/world.wgsl" with { type: "text" };
+import { type Mat4, model, multiply, perspective, view } from "./matrix.ts";
 
-const UNIFORM_FLOATS = 36; // mvp (16) + model (16) + time, pulse, padding (4)
+const UNIFORM_FLOATS = 36; // viewProjection (16) + model (16) + eye (4)
+const UNIFORM_STRIDE = 256; // minimum offset alignment
 const SAMPLES = 4;
 const DEPTH_FORMAT = "depth24plus";
 
 export async function createRenderer(
   canvas: HTMLCanvasElement,
-  mesh: Mesh,
+  meshes: readonly Mesh[],
   onError: (message: string) => void,
 ): Promise<Renderer> {
   // Typed as always present, but missing in unsupported browsers.
@@ -66,26 +61,46 @@ export async function createRenderer(
     multisample: { count: SAMPLES },
   });
 
-  const vertexBuffer = device.createBuffer({
-    size: mesh.vertices.byteLength,
-    usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
-  });
-  device.queue.writeBuffer(vertexBuffer, 0, mesh.vertices);
-  const indexBuffer = device.createBuffer({
-    size: mesh.indices.byteLength,
-    usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
-  });
-  device.queue.writeBuffer(indexBuffer, 0, mesh.indices);
-
-  const uniforms = new Float32Array(UNIFORM_FLOATS);
+  const uniforms = new Float32Array(UNIFORM_STRIDE / 4 * meshes.length);
   const uniformBuffer = device.createBuffer({
     size: uniforms.byteLength,
     usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
   });
-  const bindGroup = device.createBindGroup({
-    layout: pipeline.getBindGroupLayout(0),
-    entries: [{ binding: 0, resource: { buffer: uniformBuffer } }],
+
+  function upload(data: Mesh["vertices"] | Mesh["indices"], usage: number) {
+    const buffer = device.createBuffer({
+      size: data.byteLength,
+      usage: usage | GPUBufferUsage.COPY_DST,
+    });
+    device.queue.writeBuffer(buffer, 0, data);
+    return buffer;
+  }
+
+  const objects = meshes.map((mesh, i) => {
+    const offset = i * UNIFORM_STRIDE;
+    return {
+      vertices: upload(mesh.vertices, GPUBufferUsage.VERTEX),
+      indices: upload(mesh.indices, GPUBufferUsage.INDEX),
+      count: mesh.indices.length,
+      uniforms: uniforms.subarray(offset / 4, offset / 4 + UNIFORM_FLOATS),
+      model: uniforms.subarray(offset / 4 + 16, offset / 4 + 32),
+      bindGroup: device.createBindGroup({
+        layout: pipeline.getBindGroupLayout(0),
+        entries: [{
+          binding: 0,
+          resource: {
+            buffer: uniformBuffer,
+            offset,
+            size: UNIFORM_FLOATS * 4,
+          },
+        }],
+      }),
+    };
   });
+
+  const projectionMatrix: Mat4 = new Float32Array(16);
+  const viewMatrix: Mat4 = new Float32Array(16);
+  const viewProjection: Mat4 = new Float32Array(16);
 
   let color: GPUTexture | undefined;
   let depth: GPUTexture | undefined;
@@ -121,18 +136,19 @@ export async function createRenderer(
   return {
     render(state) {
       const targets = resizeTargets();
-      const model = multiply(rotationY(state.angleY), rotationX(state.angleX));
-      const view = translation(0, 0, -5);
-      const projection = perspective(
-        Math.PI / 4,
-        canvas.width / canvas.height,
-        0.1,
-        100,
-      );
-      uniforms.set(multiply(projection, multiply(view, model)), 0);
-      uniforms.set(model, 16);
-      uniforms[32] = state.time;
-      uniforms[33] = state.pulse;
+      const { camera, poses } = state;
+      const aspect = canvas.width / canvas.height;
+      perspective(projectionMatrix, camera.fovY, aspect, 0.3, 1500);
+      view(viewMatrix, camera);
+      multiply(viewProjection, projectionMatrix, viewMatrix);
+      for (let i = 0; i < objects.length; i++) {
+        const object = objects[i]!;
+        object.uniforms.set(viewProjection, 0);
+        model(object.model, poses[i]!);
+        object.uniforms[32] = camera.x;
+        object.uniforms[33] = camera.y;
+        object.uniforms[34] = camera.z;
+      }
       device.queue.writeBuffer(uniformBuffer, 0, uniforms);
 
       const encoder = device.createCommandEncoder();
@@ -140,7 +156,7 @@ export async function createRenderer(
         colorAttachments: [{
           view: targets.color.createView(),
           resolveTarget: context.getCurrentTexture().createView(),
-          clearValue: { r: 0.02, g: 0.02, b: 0.06, a: 1 },
+          clearValue: { r: 0.7, g: 0.84, b: 0.93, a: 1 },
           loadOp: "clear",
           storeOp: "discard",
         }],
@@ -152,10 +168,12 @@ export async function createRenderer(
         },
       });
       pass.setPipeline(pipeline);
-      pass.setBindGroup(0, bindGroup);
-      pass.setVertexBuffer(0, vertexBuffer);
-      pass.setIndexBuffer(indexBuffer, "uint16");
-      pass.drawIndexed(mesh.indices.length);
+      for (const object of objects) {
+        pass.setBindGroup(0, object.bindGroup);
+        pass.setVertexBuffer(0, object.vertices);
+        pass.setIndexBuffer(object.indices, "uint32");
+        pass.drawIndexed(object.count);
+      }
       pass.end();
       device.queue.submit([encoder.finish()]);
     },

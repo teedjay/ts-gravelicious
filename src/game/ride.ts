@@ -1,0 +1,238 @@
+// Pure arcade riding: state in, state out. Speeds in m/s, exaggerated for fun.
+import { type Input, type Level, WHEEL_RADIUS } from "../contracts.ts";
+
+export interface Ride {
+  readonly time: number; // seconds since the first pedal stroke
+  readonly started: boolean;
+  readonly finished: boolean;
+  readonly x: number;
+  readonly p: number;
+  readonly y: number;
+  readonly vy: number;
+  readonly gap: number; // height above the ground
+  readonly airborne: boolean; // clearly left the ground and not yet landed
+  readonly speed: number;
+  readonly heading: number; // where the bike points
+  readonly course: number; // where it travels; differs in a skid
+  readonly steer: number; // -1..1, smoothed
+  readonly pitch: number;
+  readonly wheel: number; // radians rolled
+  readonly crank: number; // radians pedaled
+  readonly offRoad: boolean;
+  readonly jumpHeld: boolean;
+  readonly jumpBuffer: number; // seconds a jump press stays valid
+  readonly skid: boolean;
+  readonly impact: number; // 0..1, landing force, decays
+  readonly jumps: number; // so far
+  readonly landings: number; // hard ones so far
+  readonly hits: number; // obstacles hit so far
+  readonly grace: number; // seconds until obstacles can hit again
+  readonly camHeading: number;
+  readonly camY: number;
+  readonly camPitch: number;
+  readonly camFast: number; // 0..1, smoothed speed
+}
+
+const GRAVITY = 26;
+const SLOPE_PULL = 25;
+const JUMP = 8;
+const CONTACT = 0.15; // below this gap the tires still grip
+const MAX_HEADING = 1.3; // never turns back
+const VERGE = 6; // rideable meters beside the road
+
+const approach = (from: number, to: number, rate: number, dt: number) =>
+  from + (to - from) * (1 - Math.exp(-rate * dt));
+const clamp = (v: number, lo: number, hi: number) =>
+  Math.max(lo, Math.min(hi, v));
+
+export function startRide(level: Level): Ride {
+  const gravel = level.roads[0]!;
+  const x = gravel.xAt(0);
+  const y = level.groundAt(x, 0);
+  return {
+    time: 0,
+    started: false,
+    finished: false,
+    x,
+    p: 0,
+    y,
+    vy: 0,
+    gap: 0,
+    airborne: false,
+    speed: 0,
+    heading: gravel.headingAt(0),
+    course: gravel.headingAt(0),
+    steer: 0,
+    pitch: 0,
+    wheel: 0,
+    crank: 0,
+    offRoad: false,
+    jumpHeld: false,
+    jumpBuffer: 0,
+    skid: false,
+    impact: 0,
+    jumps: 0,
+    landings: 0,
+    hits: 0,
+    grace: 0,
+    camHeading: gravel.headingAt(0),
+    camY: y,
+    camPitch: 0,
+    camFast: 0,
+  };
+}
+
+/** Advances a whole frame in substeps of at most 1/120 s. */
+export function advance(
+  ride: Ride,
+  input: Input,
+  level: Level,
+  dt: number,
+): Ride {
+  const steps = Math.ceil(dt * 120 - 1e-6);
+  for (let i = 0; i < steps; i++) ride = step(ride, input, level, dt / steps);
+  return ride;
+}
+
+function step(r: Ride, input: Input, level: Level, dt: number): Ride {
+  const started = r.started || input.hard || input.easy;
+  if (!started) return r;
+  const hard = input.hard && !r.finished;
+  const easy = input.easy && !input.hard && !r.finished;
+  const grip = r.gap < CONTACT;
+
+  const under = level.nearestRoad(r.x, r.p);
+
+  // Steering
+  const wanted = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  const steer = approach(r.steer, wanted, wanted === 0 ? 14 : 16, dt);
+  const skid = input.brake && grip && Math.abs(steer) > 0.2 && r.speed > 5;
+  const turn = Math.min(2.8, 36 / Math.max(r.speed, 1)) *
+    Math.min(1, r.speed / 4) * (skid ? 1.6 : 1) * (grip ? 1 : 0.7);
+  let heading = r.heading + steer * turn * dt;
+  if (wanted === 0 && grip) { // forgiving: gently follows the road
+    heading = approach(heading, under.headingAt(r.p), 0.8, dt);
+  }
+  heading = clamp(heading, -MAX_HEADING, MAX_HEADING);
+  let course = grip
+    ? approach(r.course, heading, skid ? 2.5 : 15, dt)
+    : r.course;
+
+  // Speed
+  let speed = r.speed;
+  const dirX = Math.sin(course), dirP = Math.cos(course);
+  const ground = level.groundAt(r.x, r.p);
+  const grade = clamp(
+    level.groundAt(r.x + dirX, r.p + dirP) - ground,
+    -0.3,
+    0.3,
+  );
+  if (grip) {
+    if (hard) speed += Math.min(7, 90 / Math.max(speed, 1)) * dt;
+    if (easy) speed += Math.min(4, 45 / Math.max(speed, 1)) * dt;
+    if (input.brake || r.finished) speed -= 11 * dt;
+    if (r.offRoad) speed -= speed * 0.22 * dt;
+    speed -= (0.4 + SLOPE_PULL * grade) * dt;
+  }
+  // Packed single track rolls faster than loose gravel.
+  const drag = under.kind === "track" && !r.offRoad ? 0.006 : 0.0075;
+  speed = Math.max(0, speed - drag * speed * speed * dt);
+
+  // Movement
+  let x = r.x + dirX * speed * dt;
+  const p = Math.min(r.p + dirP * speed * dt, level.to - 100);
+  const road = level.nearestRoad(x, p);
+  const roadHeading = road.headingAt(p);
+  const cos = Math.cos(roadHeading);
+  const lateral = (x - road.xAt(p)) * cos;
+  const limit = road.halfWidth + VERGE;
+  if (Math.abs(lateral) > limit) { // slide along the edge of the playable strip
+    x = road.xAt(p) + Math.sign(lateral) * limit / cos;
+    if ((course - roadHeading) * lateral > 0) {
+      course = approach(course, roadHeading, 8, dt);
+      heading = approach(heading, roadHeading, 8, dt);
+    }
+    speed -= speed * dt;
+  }
+
+  // Height: always ballistic, and the ground pushes back. Crests throw the bike.
+  const newGround = level.groundAt(x, p);
+  const groundVy = (newGround - ground) / dt;
+  let vy = r.vy - GRAVITY * dt;
+  let y = r.y + vy * dt;
+  let impact = Math.max(0, r.impact - 3.5 * dt);
+  let { jumps, landings, airborne } = r;
+  if (y <= newGround) {
+    const force = clamp((groundVy - vy - 2) / 8, 0, 1);
+    if (airborne && force > 0) {
+      impact = Math.max(impact, force);
+      landings++;
+    }
+    airborne = false;
+    y = newGround;
+    vy = Math.max(vy, groundVy);
+  }
+  let jumpBuffer = input.jump && !r.jumpHeld
+    ? 0.12
+    : Math.max(0, r.jumpBuffer - dt);
+  if (jumpBuffer > 0 && y - newGround < CONTACT) {
+    vy = Math.max(vy, groundVy) + JUMP;
+    jumpBuffer = 0;
+    jumps++;
+  }
+  const gap = y - newGround;
+  if (gap > 0.3) airborne = true;
+
+  // Obstacles cost speed and kick the bike up.
+  let { hits } = r;
+  let grace = Math.max(0, r.grace - dt);
+  if (grace === 0) {
+    for (const o of level.obstacles) {
+      if (Math.abs(o.p - p) > 1) continue;
+      const reach = o.radius + 0.25;
+      if ((o.x - x) ** 2 + (o.p - p) ** 2 < reach * reach && gap < o.radius) {
+        hits++;
+        grace = 0.5;
+        speed *= 0.55;
+        vy += 3;
+        break;
+      }
+    }
+  }
+
+  const finished = r.finished || p >= level.length;
+  const pitchWanted = gap < CONTACT
+    ? Math.atan(grade)
+    : clamp(vy / Math.max(speed, 8), -0.5, 0.5);
+  return {
+    time: r.finished ? r.time : r.time + dt,
+    started,
+    finished,
+    x,
+    p,
+    y,
+    vy,
+    gap,
+    airborne,
+    speed,
+    heading,
+    course,
+    steer,
+    pitch: approach(r.pitch, pitchWanted, 10, dt),
+    wheel: r.wheel + speed * dt / WHEEL_RADIUS,
+    crank: r.crank + (hard ? 13 : easy ? 7 : 0) * dt,
+    offRoad: Math.abs(lateral) > road.halfWidth,
+    jumpHeld: input.jump,
+    jumpBuffer,
+    skid,
+    impact,
+    jumps,
+    landings,
+    hits,
+    grace,
+    camHeading: approach(r.camHeading, course, 5, dt),
+    camY: approach(r.camY, y, 9, dt),
+    camPitch: approach(r.camPitch, Math.atan(grade), 2.5, dt),
+    camFast: approach(r.camFast, clamp((speed - 5) / 22, 0, 1), 3, dt),
+  };
+}

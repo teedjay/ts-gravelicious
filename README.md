@@ -5,7 +5,8 @@ slang term and hashtag used online to describe enjoyable, scenic, or challenging
 gravel biking routes and rides.
 
 It is also a minimalist WebGPU game in the making. The current milestone is a
-proof of concept: a rotating 3D cube with procedural sound and music.
+graybox: a procedurally generated mountain with several routes to ride, in plain
+shapes. See [DESIGN.md](DESIGN.md) for the plan.
 
 ## One thing to install
 
@@ -28,10 +29,11 @@ deno task build
 open dist/game.html
 ```
 
-The result is a single file of about 9 KiB that contains everything and makes no
-network requests. Copy it anywhere and open it; no server is needed.
+The result is a single file of about 25 KiB that contains everything and makes
+no network requests. Copy it anywhere and open it; no server is needed.
 
-Click, tap, or press Space or Enter to start the sound and hit the cube.
+W pedals hard, S pedals easy, A/D steer, I brakes, O jumps and R restarts. The
+first key press starts the sound.
 
 ## Develop
 
