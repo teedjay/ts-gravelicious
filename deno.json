@@ -20,5 +20,6 @@
       "deno.webgpu"
     ]
   },
+  "fmt": { "exclude": ["PROMPT.md"] },
   "exclude": ["dist"]
 }

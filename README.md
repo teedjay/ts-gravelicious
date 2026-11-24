@@ -43,3 +43,6 @@ Click, tap, or press Space or Enter to start the sound and hit the cube.
 | `deno task test`  | Run the tests                                                             |
 
 See [CLAUDE.md](CLAUDE.md) for the architecture and principles.
+
+For the curious, [PROMPT.md](PROMPT.md) is the initial prompt that created this
+project. It is kept for reference only.

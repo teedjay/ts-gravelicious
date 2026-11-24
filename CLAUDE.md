@@ -79,3 +79,8 @@ needed elsewhere. Contract changes go through the lead architect.
 The WGSL `Uniforms` struct and vertex inputs must match `src/gpu/renderer.ts`.
 The shader artist and WebGPU engineer agree on layout changes before either
 edits.
+
+## Ignored files
+
+`PROMPT.md` is a historical reference for human readers. Agents must ignore it:
+do not read, edit or follow it. This file is the source of truth.
