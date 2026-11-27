@@ -7,11 +7,10 @@ const ECHO_STEPS = 3;
 
 export type Instrument =
   | "lead" // pulse width modulated lead
-  | "ring" // ring modulated bell lead
+  | "hero" // two detuned pulses that slide and sing
   | "chord" // fast arpeggio
-  | "pad" // held, detuned chord
   | "bass" // filter-swept bass
-  | "acid" // squelchy resonant bass
+  | "drive" // pumping square bass with a sub octave
   | "kick"
   | "boom" // deep, long kick
   | "snare"
@@ -41,6 +40,7 @@ export interface Note {
   readonly seconds: number;
   readonly gain: number;
   readonly chord?: readonly number[]; // semitones, cycled as an arpeggio
+  readonly from?: number; // MIDI note a sliding lead starts from
 }
 
 export function midiToHz(midi: number): number {
@@ -169,89 +169,84 @@ const SUMMER_BREEZE: Song = (() => {
 })();
 
 /**
- * Dark and fast: breakbeat drums at 172 BPM under a half-time F# minor hook on
- * a ring-modulated bell lead, a squelching acid bass and wide, held pads.
+ * Epic and driving, in the spirit of modern chiptune and the classic Amiga
+ * scores: a heroic C# minor anthem at 138 BPM, with a soaring, sliding lead,
+ * a pumping bass, arpeggios running all the way and four-on-the-floor drums.
  */
 const FJORD_ROCKET: Song = (() => {
-  const ignition: readonly Phrase[] = [
-    [[0, 78, 6], [6, 81, 2], [8, 85, 4], [12, 83, 2], [14, 81, 2]],
-    [[0, 81, 6], [6, 78, 2], [8, 74, 4], [12, 78, 4]],
-    [[0, 76, 4], [4, 81, 4], [8, 85, 6], [14, 88, 2]],
-    [[0, 83, 8], [8, 80, 4], [12, 76, 4]],
+  const call: readonly Phrase[] = [
+    [[0, 80, 4], [4, 78, 2], [6, 76, 2], [8, 73, 4], [12, 76, 2], [14, 78, 2]],
+    [[0, 80, 6], [6, 81, 2], [8, 80, 4], [12, 76, 4]],
+    [[0, 83, 4], [4, 80, 2], [6, 76, 2], [8, 80, 2], [10, 83, 2], [12, 88, 4]],
+    [[0, 87, 8], [8, 85, 2], [10, 83, 2], [12, 80, 2], [14, 78, 2]],
   ];
-  const orbit: readonly Phrase[] = [
-    [[0, 86, 6], [6, 85, 2], [8, 81, 4], [12, 78, 4]],
-    [[0, 85, 4], [4, 83, 2], [6, 81, 2], [8, 76, 4], [12, 81, 4]],
-    [[0, 80, 12], [12, 83, 2], [14, 85, 2]],
+  const answer: readonly Phrase[] = [
+    [[0, 80, 4], [4, 78, 2], [6, 76, 2], [8, 73, 4], [12, 76, 2], [14, 80, 2]],
+    [[0, 81, 4], [4, 80, 2], [6, 81, 2], [8, 85, 6], [14, 83, 2]],
+    [[0, 83, 4], [4, 85, 2], [6, 87, 2], [8, 90, 6], [14, 87, 2]],
+    [[0, 84, 12], [12, 80, 1], [13, 84, 1], [14, 87, 1], [15, 92, 1]],
   ];
-  const afterburner: readonly Phrase[] = [
-    [[0, 86, 2], [2, 85, 2], [4, 83, 4], [8, 78, 4], [12, 74, 4]],
-    [[0, 81, 2], [2, 83, 2], [4, 85, 4], [8, 86, 4], [12, 85, 4]],
-    [[0, 85, 8], [8, 81, 4], [12, 78, 4]],
-    [[0, 77, 4], [4, 80, 4], [8, 85, 4], [12, 89, 4]],
+  const flight: readonly Phrase[] = [
+    [[0, 85, 6], [6, 83, 2], [8, 81, 4], [12, 80, 4]],
+    [[0, 83, 6], [6, 81, 2], [8, 80, 4], [12, 78, 4]],
+    [[0, 80, 2], [2, 81, 2], [4, 83, 2], [6, 85, 2], [8, 88, 8]],
+    [[0, 87, 4], [4, 83, 4], [8, 80, 4], [12, 75, 4]],
   ];
-  const escape: readonly Phrase[] = [
-    [[0, 90, 6], [6, 88, 2], [8, 85, 4], [12, 81, 4]],
-    [[0, 89, 8], [8, 85, 2], [10, 80, 2], [12, 77, 2], [14, 73, 2]],
+  const homecoming: readonly Phrase[] = [
+    [[0, 81, 6], [6, 80, 2], [8, 78, 4], [12, 73, 4]],
+    [[0, 76, 4], [4, 81, 4], [8, 85, 4], [12, 88, 4]],
+    [[0, 90, 6], [6, 88, 2], [8, 87, 4], [12, 85, 2], [14, 83, 2]],
+    [[0, 84, 8], [8, 87, 4], [12, 84, 2], [14, 80, 2]],
   ];
   return {
     name: "Fjord Rocket",
-    bpm: 172,
+    bpm: 138,
     voices: {
-      lead: "ring",
-      chord: "pad",
-      bass: "acid",
+      lead: "hero",
+      chord: "chord",
+      bass: "drive",
       kick: "boom",
       snare: "clap",
     },
-    // F#m D A E twice, then Bm D F#m C# twice.
+    // C#m A E B, C#m A B G#, A B C#m G#m, F#m A B G#.
     harmony: bars<readonly [number, Chord]>(
-      [42, MINOR],
-      [38, MAJOR],
-      [45, MAJOR],
+      [37, MINOR],
+      [33, MAJOR],
       [40, MAJOR],
+      [35, MAJOR],
+      [37, MINOR],
+      [33, MAJOR],
+      [35, MAJOR],
+      [44, MAJOR],
+      [33, MAJOR],
+      [35, MAJOR],
+      [37, MINOR],
+      [44, MINOR],
       [42, MINOR],
-      [38, MAJOR],
-      [45, MAJOR],
-      [40, MAJOR],
-      [47, MINOR],
-      [38, MAJOR],
-      [42, MINOR],
-      [37, MAJOR],
-      [47, MINOR],
-      [38, MAJOR],
-      [42, MINOR],
-      [37, MAJOR],
+      [33, MAJOR],
+      [35, MAJOR],
+      [44, MAJOR],
     ),
-    melody: [
-      ...ignition,
-      ignition[0]!,
-      ...orbit,
-      ...afterburner,
-      afterburner[0]!,
-      afterburner[1]!,
-      ...escape,
-    ],
-    // Acid: syncopated stabs with octave jumps and a fifth.
-    bass: [0, null, 12, 0, null, 0, 12, null, 0, 0, null, 12, null, 7, 0, 12],
+    melody: [...call, ...answer, ...flight, ...homecoming],
+    // Pumping eighths on the root, with octave pops on the off-beats.
+    bass: [0, null, 0, 12, 0, null, 0, 12, 0, null, 0, 12, 0, 12, 7, 12],
     groove: (bar, beat) => {
       const second = bar >= 8;
       const fill = (bar === 7 || bar === 15) && beat >= 12;
       return {
-        chord: beat === 0, // a pad held through the bar
-        // A two-step break: kick, snare, the kick late, snare.
-        kick: !fill && (beat === 0 || beat === 10 || (second && beat === 6)),
+        chord: beat % 2 === 0, // arpeggios running all the way
+        kick: !fill && (beat % 4 === 0 || (second && beat === 14)),
         snare: fill
           ? 0.3 + 0.12 * (beat - 12)
           : beat === 4 || beat === 12
           ? 0.7
-          : beat === 7 || beat === 15
-          ? 0.12
           : 0,
         hat: fill
           ? 0
-          : second || beat % 2 === 0
-          ? beat % 4 === 2 ? 0.06 : 0.025
+          : beat % 4 === 2
+          ? 0.07
+          : second && beat % 2 === 1
+          ? 0.025
           : 0,
       };
     },
@@ -390,6 +385,15 @@ function leadAt(song: Song, step: number): Note | undefined {
   };
 }
 
+/** The lead note before the one at a step, for slides. */
+function previousLead(song: Song, step: number): number | undefined {
+  for (let back = 1; back <= 32; back++) {
+    const before = leadAt(song, step - back);
+    if (before) return before.midi;
+  }
+  return undefined;
+}
+
 /** The composition: pure data for one step of a song's loop. */
 export function notesAt(song: Song, step: number): Note[] {
   const bar = Math.floor(step / 16) % song.melody.length;
@@ -401,7 +405,13 @@ export function notesAt(song: Song, step: number): Note[] {
 
   const voices = song.voices;
   const lead = leadAt(song, step);
-  if (lead) notes.push({ ...lead, instrument: voices.lead });
+  if (lead) {
+    notes.push({
+      ...lead,
+      instrument: voices.lead,
+      from: previousLead(song, step),
+    });
+  }
   // The echo: the same note, quieter, a dotted eighth later.
   const echo = leadAt(song, step - ECHO_STEPS);
   if (echo) {
@@ -425,8 +435,7 @@ export function notesAt(song: Song, step: number): Note[] {
     notes.push({
       instrument: voices.chord,
       midi: root + 24,
-      // A pad holds through the bar; an arpeggio stabs.
-      seconds: voices.chord === "pad" ? sixteenth * 16 : sixteenth * 1.6,
+      seconds: sixteenth * 1.6,
       gain: 0.12,
       chord,
     });
@@ -457,10 +466,6 @@ export function notesAt(song: Song, step: number): Note[] {
 
 let noise: AudioBuffer | undefined;
 const pulses = new Map<number, PeriodicWave>();
-// A soft clipping curve for gritty voices.
-const GRIT = new Float32Array(256).map((_, i) =>
-  Math.tanh((i / 127.5 - 1) * 3)
-);
 
 function noiseOf(context: BaseAudioContext): AudioBuffer {
   if (noise?.sampleRate !== context.sampleRate) {
@@ -625,58 +630,47 @@ export function play(bus: AudioBus, note: Note, time: number): void {
       tone.connect(out);
       break;
     }
-    case "ring": {
-      // Ring modulation, a classic SID trick: a triangle multiplied by a
-      // square a fifth and an octave up rings like a bell.
-      const out = envelope(bus, time, note, 0.004, 0.45, 0.35);
-      const carrier = oscillator(context, hz, time, stop, "triangle");
-      const ring = new GainNode(context, { gain: 0 });
-      oscillator(context, hz * 3.003, time, stop, "square").connect(ring.gain);
-      carrier.connect(ring).connect(out);
-      // Some of the plain triangle keeps the pitch clear.
-      const body = new GainNode(context, { gain: 0.55 });
-      carrier.connect(body).connect(out);
-      const vibrato = oscillator(context, 6, time, stop, "sine");
+    case "hero": {
+      // Two detuned pulses slide in from the last note, then sing with a
+      // deep vibrato that comes in late, like the classic Amiga leads.
+      const out = envelope(bus, time, note, 0.01, 0.85, 0.18);
+      const vibrato = oscillator(context, 5.8, time, stop, "sine");
       const depth = new GainNode(context, { gain: 0 });
-      depth.gain.setValueAtTime(0, time + 0.2);
-      depth.gain.linearRampToValueAtTime(hz * 0.01, time + 0.5);
-      vibrato.connect(depth).connect(carrier.frequency);
-      break;
-    }
-    case "pad": {
-      // Two detuned saws per chord tone, through a soft, slowly opening filter.
-      const out = envelope(bus, time, note, 0.35, 0.8, 0.6);
-      const filter = new BiquadFilterNode(context, { type: "lowpass", Q: 2 });
-      filter.frequency.setValueAtTime(500, time);
-      filter.frequency.linearRampToValueAtTime(2200, time + note.seconds);
-      for (const semitones of (note.chord ?? [0]).slice(0, 3)) {
-        for (const detune of [-9, 9]) {
-          const saw = oscillator(
-            context,
-            hz * 2 ** (semitones / 12),
-            time,
-            stop,
-            "sawtooth",
-          );
-          saw.detune.value = detune;
-          const quiet = new GainNode(context, { gain: 0.3 });
-          saw.connect(quiet).connect(filter);
-        }
+      depth.gain.setValueAtTime(0, time + 0.22);
+      depth.gain.linearRampToValueAtTime(hz * 0.022, time + 0.55);
+      vibrato.connect(depth);
+      const from = midiToHz(note.from ?? note.midi);
+      const glide = note.from === undefined ? 0.001 : 0.07;
+      for (const [duty, detune] of [[0.3, -7], [0.45, 7]] as const) {
+        const voice = oscillator(
+          context,
+          from,
+          time,
+          stop,
+          pulseOf(context, duty),
+        );
+        voice.frequency.setValueAtTime(from, time);
+        voice.frequency.exponentialRampToValueAtTime(hz, time + glide);
+        voice.detune.value = detune;
+        depth.connect(voice.frequency);
+        const level = new GainNode(context, { gain: 0.5 });
+        voice.connect(level).connect(out);
       }
-      filter.connect(out);
       break;
     }
-    case "acid": {
-      // A saw through a screaming resonant filter that snaps shut, with grit.
-      const out = envelope(bus, time, note, 0.002, 0.8, 0.04);
-      const filter = new BiquadFilterNode(context, { type: "lowpass", Q: 18 });
-      const accent = note.gain > 0.5 ? 30 : 16;
-      filter.frequency.setValueAtTime(hz * accent, time);
-      filter.frequency.exponentialRampToValueAtTime(hz * 1.4, time + 0.12);
-      const grit = new WaveShaperNode(context, { curve: GRIT });
-      const level = new GainNode(context, { gain: 0.85 });
-      oscillator(context, hz, time, stop, "sawtooth").connect(filter)
-        .connect(grit).connect(level).connect(out);
+    case "drive": {
+      // A square with a triangle an octave below, plucked by a quick filter.
+      const out = envelope(bus, time, note, 0.002, 0.65, 0.05);
+      const filter = new BiquadFilterNode(context, { type: "lowpass", Q: 4 });
+      filter.frequency.setValueAtTime(hz * 12, time);
+      filter.frequency.exponentialRampToValueAtTime(hz * 3, time + 0.09);
+      oscillator(context, hz, time, stop, pulseOf(context, 0.5)).connect(
+        filter,
+      );
+      const sub = new GainNode(context, { gain: 0.8 });
+      oscillator(context, hz / 2, time, stop, "triangle").connect(sub)
+        .connect(filter);
+      filter.connect(out);
       break;
     }
     case "boom": {
