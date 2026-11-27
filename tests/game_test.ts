@@ -30,7 +30,6 @@ import { assert } from "./assert.ts";
 
 const IDLE: Input = {
   hard: false,
-  easy: false,
   left: false,
   right: false,
   brake: false,
@@ -400,15 +399,14 @@ Deno.test("a flawless ride through every track beats one on the gravel beside it
   assert(failures.length === 0, failures.join("\n"));
 });
 
-Deno.test("hard pedaling beats easy pedaling, which beats rolling", () => {
+Deno.test("pedaling beats rolling, which beats braking", () => {
   const level = createLevel(1);
   const moving = run(startRide(level), level, { ...IDLE, hard: true }, 2);
   const hard = run(moving, level, { ...IDLE, hard: true }, 2);
-  const easy = run(moving, level, { ...IDLE, easy: true }, 2);
   const roll = run(moving, level, IDLE, 2);
   const brake = run(moving, level, { ...IDLE, brake: true }, 2);
-  assert(hard.speed > easy.speed && easy.speed > roll.speed);
-  assert(roll.speed > brake.speed && roll.crank === moving.crank);
+  assert(hard.speed > roll.speed && roll.speed > brake.speed);
+  assert(roll.crank === moving.crank);
 });
 
 Deno.test("nothing happens before the first pedal stroke", () => {
@@ -473,7 +471,7 @@ Deno.test("the rider crouches with speed, and hands and feet stay attached", () 
   };
   let ride = startRide(level);
   const slow =
-    part(frameOf(run(ride, level, { ...IDLE, easy: true }, 1), 0), "torso")
+    part(frameOf(run(ride, level, { ...IDLE, hard: true }, 0.4), 0), "torso")
       .spin;
   let fastest = 0;
   for (let i = 0; i < 40 * 60; i++) {
@@ -626,7 +624,7 @@ Deno.test("at the stop the left foot is on the ground and the face to the camera
 
 Deno.test("holding jump jumps once and lands again", () => {
   const level = createLevel(1);
-  let ride = run(startRide(level), level, { ...IDLE, easy: true }, 1);
+  let ride = run(startRide(level), level, { ...IDLE, hard: true }, 0.5);
   const input = { ...IDLE, jump: true };
   let peak = 0;
   for (let i = 0; i < 60; i++) {
@@ -987,4 +985,14 @@ Deno.test("rabbits hop, owls swoop and fans face the rider", () => {
   placeRunner(out, level, fan, fan.start + fan.span / 2, undefined, 0);
   const facing = out.heading - level.roads[0]!.headingAt(fan.p);
   assert(Math.abs(Math.cos(facing) + 1) < 1e-6, "Not facing the rider");
+});
+
+Deno.test("BlueCow fans wait until a quarter of the way down", () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const level = createLevel(seed);
+    for (const fan of level.runners.filter((r) => r.kind === "fan")) {
+      assert(fan.p >= level.length / 4, `Seed ${seed}: a fan at ${fan.p}`);
+      assert(fan.back, "Fans only step out and back");
+    }
+  }
 });

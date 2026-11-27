@@ -96,7 +96,7 @@
   <body>
     <main>
       <h1>Gravelicious status</h1>
-      <p>What each agent is working on, including work done directly in its files. Updated 2026-11-27 23:01 CET.</p>
+      <p>What each agent is working on, including work done directly in its files. Updated 2026-11-27 23:44 CET.</p>
       <div class="table">
         <table>
           <thead>
@@ -114,25 +114,25 @@
               <td>lead-architect</td>
               <td><code>CLAUDE.md</code>, <code>.claude/</code>, <code>.github/</code>, <code>status.html</code>, <code>tools/</code>, <code>src/main.ts</code>, <code>src/contracts.ts</code>, <code>src/index.html</code></td>
               <td><span class="state done">done</span></td>
-              <td>Wire the new sounds into the game.</td>
-              <td>Calls when runners come out, thumps per rabbit hop, barks with each bubble; hits use the new sounds, rocks keep theirs.</td>
-              <td>2026-11-27 23:01</td>
+              <td>Hear only the creatures of the road you ride on.</td>
+              <td>On the gravel only dogs and fans call and bark; on a shortcut only the forest animals. Hits always sound; no bark bubbles in the forest.</td>
+              <td>2026-11-27 23:44</td>
             </tr>
             <tr>
               <td>gameplay-engineer</td>
               <td><code>src/game/</code></td>
               <td><span class="state done">done</span></td>
-              <td>Rabbit hops, owl swoops from the treetops, fans walking and facing the rider.</td>
-              <td>Rabbits hop with pauses; owls swoop from 7 m up, low over the track and back up, 1.7× bigger; fans walk slowly and face the rider.</td>
-              <td>2026-11-27 22:59</td>
+              <td>BlueCow fans only after the first quarter of the run.</td>
+              <td>Fans start at 25% of the way down (700 m); a test checks 20 seeds.</td>
+              <td>2026-11-27 23:42</td>
             </tr>
             <tr>
               <td>webgpu-engineer</td>
               <td><code>src/gpu/</code></td>
               <td><span class="state done">done</span></td>
-              <td>Project world points to the screen for the ouch bubbles.</td>
-              <td>Renderer.project for the speech bubbles.</td>
-              <td>2026-11-27 21:51</td>
+              <td>Animation time for every mesh, not only the world.</td>
+              <td>The time uniform now reaches every mesh, so animal legs, owl wings, dog tails and the offered can move.</td>
+              <td>2026-11-27 23:37</td>
             </tr>
             <tr>
               <td>shader-artist</td>
@@ -154,9 +154,9 @@
               <td>sound-designer</td>
               <td><code>src/audio/bus.ts</code>, <code>src/audio/sfx.ts</code></td>
               <td><span class="state done">done</span></td>
-              <td>Synthesized sounds for every animal event: hits, barks, hoots, growls, fan hits, splashes and mud.</td>
-              <td>No samples: a hit sound per kind (squeak, screech, roar, bellow, yelp, oof with can pop and whoosh), calls as they come out (hoots, growl, bellow, hey!), rabbit thumps, barks by dog size, splash and squelch; placed left/right and quieter with distance.</td>
-              <td>2026-11-27 23:01</td>
+              <td>A slower, longer turbo whoosh.</td>
+              <td>The BlueCow whoosh swells over 2.5 s and fades out by about 4.5 s (was 1 s).</td>
+              <td>2026-11-27 23:42</td>
             </tr>
             <tr>
               <td>music-composer</td>
@@ -170,9 +170,9 @@
               <td>qa-engineer</td>
               <td><code>tests/</code></td>
               <td><span class="state done">done</span></td>
-              <td>Tests for hops, swoops and fans facing the rider.</td>
-              <td>44 tests; the two-minute route test now runs without the optional features.</td>
-              <td>2026-11-27 22:59</td>
+              <td>Test that fans wait until a quarter of the way down.</td>
+              <td>45 tests pass.</td>
+              <td>2026-11-27 23:42</td>
             </tr>
           </tbody>
         </table>
@@ -193,6 +193,9 @@
           </thead>
           <tbody>
 <!--BUILD-->
+<tr><td>2026-11-27 23:43</td><td>45 of 45 passed (run 2026-11-27 23:43)</td><td>6242</td><td>1163</td><td>83.9 KiB (85,914 bytes)</td><td>131% — over target</td></tr>
+<tr><td>2026-11-27 23:42</td><td>45 of 45 passed (run 2026-11-27 23:42)</td><td>6232</td><td>1163</td><td>83.8 KiB (85,799 bytes)</td><td>131% — over target</td></tr>
+<tr><td>2026-11-27 23:37</td><td>44 of 44 passed (run 2026-11-27 23:37)</td><td>6229</td><td>1154</td><td>83.7 KiB (85,739 bytes)</td><td>131% — over target</td></tr>
 <tr><td>2026-11-27 23:26</td><td>44 of 44 passed (run 2026-11-27 23:01)</td><td>6236</td><td>1156</td><td>83.7 KiB (85,755 bytes)</td><td>131% — over target</td></tr>
 <tr><td>2026-11-27 23:01</td><td>44 of 44 passed (run 2026-11-27 23:01)</td><td>6236</td><td>1156</td><td>83.7 KiB (85,755 bytes)</td><td>131% — over target</td></tr>
 <tr><td>2026-11-27 22:47</td><td>43 of 43 passed (run 2026-11-27 22:47)</td><td>5754</td><td>1124</td><td>78.3 KiB (80,136 bytes)</td><td>122% — over target</td></tr>
@@ -200,9 +203,6 @@
 <tr><td>2026-11-27 22:30</td><td>39 of 39 passed (run 2026-11-27 22:30)</td><td>5534</td><td>1027</td><td>75.6 KiB (77,382 bytes)</td><td>118% — over target</td></tr>
 <tr><td>2026-11-27 22:22</td><td>38 of 38 passed (run 2026-11-27 22:22)</td><td>5526</td><td>1004</td><td>75.5 KiB (77,299 bytes)</td><td>118% — over target</td></tr>
 <tr><td>2026-11-27 22:14</td><td>38 of 38 passed (run 2026-11-27 22:14)</td><td>5480</td><td>1004</td><td>74.6 KiB (76,383 bytes)</td><td>117% — over target</td></tr>
-<tr><td>2026-11-27 21:51</td><td>37 of 37 passed (run 2026-11-27 21:51)</td><td>5257</td><td>975</td><td>70.4 KiB (72,060 bytes)</td><td>110% — over target</td></tr>
-<tr><td>2026-11-27 21:40</td><td>36 of 36 passed (run 2026-11-27 21:40)</td><td>5250</td><td>952</td><td>70.3 KiB (71,946 bytes)</td><td>110% — over target</td></tr>
-<tr><td>2026-11-27 21:06</td><td>31 of 31 passed (run 2026-11-27 21:06)</td><td>4490</td><td>818</td><td>59.5 KiB (60,970 bytes)</td><td>93%</td></tr>
 <!--/BUILD-->
           </tbody>
         </table>

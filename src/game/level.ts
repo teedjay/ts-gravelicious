@@ -617,34 +617,32 @@ export function createLevel(
   }
   const crazy = createRandom(seed + 4000);
   const crazyBetween = (lo: number, hi: number) => lo + crazy() * (hi - lo);
-  for (let p = 130; p < LENGTH - 120; p += crazyBetween(55, 110)) {
+  // Fans with a BlueCow wait on long straights, and step a little onto the
+  // road as the rider comes; they never cross it.
+  const straight = (p: number) =>
+    // About the straightest third of the gravel.
+    Math.abs(gravel.headingAt(p + 50) - gravel.headingAt(p - 50)) < 0.28 &&
+    Math.abs(gravel.headingAt(p + 15) - gravel.headingAt(p - 15)) < 0.17;
+  // Not before a quarter of the way down.
+  for (let p = LENGTH * 0.25; p < LENGTH - 120; p += crazyBetween(25, 45)) {
+    if (runners.some((r) => r.kind === "fan" && p - r.p < 150)) continue;
     const side = crazy() < 0.5 ? -1 : 1;
-    const peek = crazy() < 0.6;
     // Walking pace: they set off early and are long in view.
     const span = crazyBetween(200, 300);
     const variant = crazy();
-    // Near an edge of the road as the rider arrives.
-    const near = crazyBetween(0.33, 0.4);
-    const arrival = peek ? 0.5 : crazy() < 0.5 ? near : 1 - near;
     if (!features.fans || !quiet(p) || nearRamp(gravel, p)) continue;
+    if (!straight(p)) continue;
     if (allPatches.some((patch) => Math.abs(patch.p - p) < 15)) continue;
     runners.push({
       kind: "fan",
       p,
-      // Peeking fans step a little onto the road; the others run across it.
       from: beside(gravel, p, -side * (GRAVEL_HALF_WIDTH + 8)),
-      to: beside(
-        gravel,
-        p,
-        peek
-          ? -side * (GRAVEL_HALF_WIDTH - 1.2)
-          : side * (GRAVEL_HALF_WIDTH + 8),
-      ),
-      back: peek,
+      to: beside(gravel, p, -side * (GRAVEL_HALF_WIDTH - 1.2)),
+      back: true,
       circle: 0,
       height: 0,
       radius: 0.45,
-      start: p - arrival * span,
+      start: p - 0.5 * span, // furthest out as the rider arrives
       span,
       variant,
     });

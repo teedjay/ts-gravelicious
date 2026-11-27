@@ -272,9 +272,11 @@ export function playStruck(
     voice(context, out, now, 0.3, [[0, 190], [0.3, 120]], [650, 1100]);
     hiss(context, now + 0.12, 0.25, "highpass", 4000)
       .connect(envelope(context, out, now + 0.12, 0.005, 0.05, 0.2, 0.5));
-    const whoosh = hiss(context, now + 0.15, 1, "bandpass", 300, 3);
-    whoosh.frequency.exponentialRampToValueAtTime(3500, now + 1);
-    whoosh.connect(envelope(context, out, now + 0.15, 0.25, 0.3, 0.45, 0.6));
+    // A slow turbo whoosh that rises, holds and sighs away.
+    const whoosh = hiss(context, now + 0.15, 5.6, "bandpass", 180, 2.5);
+    whoosh.frequency.exponentialRampToValueAtTime(1800, now + 2.5);
+    whoosh.frequency.exponentialRampToValueAtTime(700, now + 5.7);
+    whoosh.connect(envelope(context, out, now + 0.15, 1, 2.2, 2.4, 0.6));
   }
 }
 

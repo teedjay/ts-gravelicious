@@ -152,10 +152,9 @@ export function advance(
 }
 
 function step(r: Ride, input: Input, level: Level, dt: number): Ride {
-  const started = r.started || input.hard || input.easy;
+  const started = r.started || input.hard;
   if (!started) return r;
   const hard = input.hard && !r.finished;
-  const easy = input.easy && !input.hard && !r.finished;
   const grip = r.gap < CONTACT;
 
   const under = level.nearestRoad(r.x, r.p);
@@ -196,7 +195,6 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
   const power = turbo > 0 ? TURBO_POWER : 1;
   if (grip) {
     if (hard) speed += Math.min(7, 90 / Math.max(speed, 1)) * power * dt;
-    if (easy) speed += Math.min(4, 45 / Math.max(speed, 1)) * power * dt;
     if (input.brake) speed -= BRAKE * dt;
     if (r.offRoad) speed -= speed * 0.22 * dt;
     speed -= (0.4 + SLOPE_PULL * grade) * dt;
@@ -352,13 +350,13 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
     // A second stage, so that the return also starts softly.
     lean: approach(r.lean, steer, wanted === 0 ? 7 : STEER_PRESS, dt),
     pitch: approach(r.pitch, pitchWanted, 10, dt),
-    effort: approach(r.effort, hard ? 1 : easy ? 0.3 : 0, 5, dt),
+    effort: approach(r.effort, hard ? 1 : 0, 5, dt),
     tuck: approach(r.tuck, clamp((speed - 11) / 13, 0, 1), 3, dt),
     brace: approach(r.brace, input.brake && grip ? 1 : 0, 7, dt),
     float: approach(r.float, airborne ? 1 : 0, 9, dt),
     joy: approach(r.joy, finished ? 1 : 0, 4, dt),
     wheel: r.wheel + speed * dt / WHEEL_RADIUS,
-    crank: r.crank + (hard ? 13 : easy ? 7 : 0) * dt,
+    crank: r.crank + (hard ? 13 : 0) * dt,
     offRoad,
     jumpHeld: input.jump,
     jumpBuffer,

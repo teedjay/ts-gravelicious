@@ -6,7 +6,6 @@
 /** Held keys. */
 export interface Input {
   readonly hard: boolean;
-  readonly easy: boolean;
   readonly left: boolean;
   readonly right: boolean;
   readonly brake: boolean;

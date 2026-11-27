@@ -31,6 +31,7 @@ import {
   type FrameState,
   type Level,
   type Mesh,
+  type Runner,
   RUNNER_COUNT,
   STREAK_COUNT,
 } from "./contracts.ts";
@@ -117,7 +118,6 @@ function playEvents(before: Ride, after: Ride): void {
 
 const input = {
   hard: false,
-  easy: false,
   left: false,
   right: false,
   brake: false,
@@ -125,10 +125,9 @@ const input = {
 };
 const KEYS = new Map<string, keyof typeof input>([
   ["KeyW", "hard"],
-  ["KeyS", "easy"],
   ["KeyA", "left"],
   ["KeyD", "right"],
-  ["KeyB", "brake"],
+  ["KeyS", "brake"],
   ["Space", "jump"],
 ]);
 
@@ -324,13 +323,22 @@ async function start(): Promise<void> {
     return [pan, Math.max(0, 1 - distance / HEARING)];
   }
 
+  /**
+   * Whether a runner is by the road the rider is on: forest animals by the
+   * tracks, dogs and fans by the gravel. The others are out of earshot.
+   */
+  function nearby(runner: Runner): boolean {
+    const onTrack = level.nearestRoad(ride.x, ride.p).kind === "track";
+    return (runner.kind !== "dog" && runner.kind !== "fan") === onTrack;
+  }
+
   /** Creatures call as they come out, rabbits thump, and hits sound off. */
   function sounds(state: FrameState, before: Ride): void {
     lastState = state;
     if (!audio) return;
     try {
       level.runners.forEach((runner, index) => {
-        if (Math.abs(runner.p - ride.p) > HEARING) return;
+        if (Math.abs(runner.p - ride.p) > HEARING || !nearby(runner)) return;
         const was = progressOf(runner, before.p);
         const is = progressOf(runner, ride.p);
         const [pan, gain] = heard(state, index);
@@ -363,6 +371,7 @@ async function start(): Promise<void> {
   function bark(dt: number, now: number): void {
     level.runners.forEach((runner, index) => {
       if (runner.kind !== "dog" || Math.abs(runner.p - ride.p) > 60) return;
+      if (!nearby(runner)) return; // in the forest, out of earshot
       if (progressOf(runner, ride.p) < 0.3) return; // still with its family
       if (ride.struck.some((s) => s.index === index)) return; // ran home
       if (Math.random() > BARKS_PER_SECOND * dt) return;

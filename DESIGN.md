@@ -21,11 +21,10 @@ Desktop keyboard. No gears.
 
 | Key   | Action                                        |
 | ----- | --------------------------------------------- |
-| W     | Pedal hard                                    |
-| S     | Pedal easy                                    |
-| -     | Neither W nor S: stop pedaling and roll       |
+| W     | Pedal                                         |
+| -     | No W: stop pedaling and roll                  |
 | A/D   | Steer left/right                              |
-| B     | Brake the back wheel; with steering, it skids |
+| S     | Brake the back wheel; with steering, it skids |
 | Space | Controlled jump, over small rocks and roots   |
 | M     | Mute or unmute the music                      |
 | R     | Restart, same seed **(Proposed)**             |
@@ -34,8 +33,8 @@ Desktop keyboard. No gears.
 
 Slope and surface set the basic speed. Pedaling adds to it.
 
-- **Heart rate** follows effort with a short delay: W raises it quickly, S holds
-  a moderate level, rolling lowers it.
+- **Heart rate** follows effort with a short delay: W raises it quickly, and
+  rolling lowers it.
 - **Energy** limits hard pedaling. It drains in the red zone, holds steady in
   green and refills when rolling.
 - Zones: blue (rolling), green (sustainable), red (fastest, drains energy).
@@ -106,8 +105,8 @@ Time, speed, heart-rate zone, energy and progress. A best time per seed
 
 ## Out of scope for now
 
-Gears, realistic physics, opponents, multiplayer, phones, other biomes, menus
-beyond start and finish.
+Gears, realistic physics, opponents, multiplayer, other biomes, menus beyond
+start and finish. Phones and joypads come later (see Milestones).
 
 ## Milestones
 
@@ -118,5 +117,13 @@ beyond start and finish.
 3. **Effort.** Heart rate, energy and flow. Keep only what adds fun.
 4. **Look.** Compare cel-shaded studies, pick one and apply it.
 5. **Slice.** Full scenery, sound, music and HUD for the two-minute run.
+
+### Later
+
+- **Touch controls** for phones and tablets: on-screen areas or buttons to
+  pedal, brake, steer and jump, and a layout that fits portrait and landscape.
+- **Joypads**, analogue and digital, through the browser's Gamepad API: an
+  analogue stick or trigger gives partial steering and braking, a d-pad or
+  buttons give full. Keyboard, touch and joypad all feed the same `Input`.
 
 Target: 60 FPS, with the 64 KiB size target in `CLAUDE.md`.
