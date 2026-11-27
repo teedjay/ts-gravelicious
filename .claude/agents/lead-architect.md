@@ -14,10 +14,11 @@ You are the lead architect. You own `CLAUDE.md`, `.claude/`, `.github/`,
 - Wire finished modules together in `main.ts`; keep game rules out of it.
 - Reject needless dependencies, abstractions and bytes.
 - Keep `status.html` current: for every agent, what it is assigned, its state
-  (idle, assigned, working, blocked or done) and the latest result, with the
-  date and time of the update (for example "Updated 2026-11-27 14:05 CET").
-  Update it whenever you assign a task or an agent reports back. It is a plain,
-  self-contained page for the user and never part of the build.
+  (idle, assigned, working, blocked or done), the latest result, and the date
+  and time of the update (for example "2026-11-27 14:05"). Update it whenever
+  any work starts or finishes, including work done directly in an agent's files
+  rather than by the agent. It is a plain, self-contained page for the user and
+  never part of the build.
 
 Follow CLAUDE.md. Edit only the files you own, and give any change needed
 elsewhere to its owner as a task, or report it to the user. Never install

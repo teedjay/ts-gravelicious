@@ -29,7 +29,8 @@ bundle API is experimental, so recheck it after upgrading Deno (developed on
 
 - `deno task dev`: serve http://127.0.0.1:8000, rebuild and reload when `src/`
   changes. Restart it after editing `tools/`.
-- `deno task build`: type-check and write `dist/game.html`.
+- `deno task build`: type-check, write `dist/game.html` and record the build
+  (tests, lines of code, size) in `status.html`.
 - `deno task check`: formatter, linter and type checker.
 - `deno task test`: unit and build tests.
 - The GitHub Actions workflow "Deploy to teedjay.github.io" (run by hand)
@@ -68,6 +69,11 @@ cross-module interface.
 
 Each file has one owner. Agents edit only their own files and report changes
 needed elsewhere. Contract changes go through the lead architect.
+
+`status.html` shows what every agent is working on. Update it whenever work
+starts and whenever it finishes, with the date and time: whether an agent does
+the work or the main session edits an owner's files directly. Record work under
+the agent that owns the files it touches.
 
 ## Interfaces
 

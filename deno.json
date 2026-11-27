@@ -1,9 +1,9 @@
 {
   "tasks": {
     "dev": "deno run --allow-read --allow-net=127.0.0.1:8000 tools/dev.ts",
-    "build": "deno check src tools tests && deno run --allow-read --allow-write=dist tools/build.ts",
+    "build": "deno check src tools tests && deno run --allow-read --allow-write=dist tools/build.ts && deno run --allow-read --allow-write=status.html tools/status.ts",
     "check": "deno fmt --check && deno lint && deno check src tools tests",
-    "test": "deno test --allow-read tests"
+    "test": "deno test --allow-read --junit-path=dist/tests.xml tests"
   },
   "unstable": ["bundle"],
   "lock": false,
@@ -20,6 +20,6 @@
       "deno.webgpu"
     ]
   },
-  "fmt": { "exclude": ["PROMPT.md"] },
+  "fmt": { "exclude": ["PROMPT.md", "status.html"] },
   "exclude": ["dist"]
 }
