@@ -52,6 +52,17 @@ function fail(message: string): void {
   audio?.context.close();
 }
 
+let muted = false;
+let musicLevel = 0;
+
+/** Fades the music out or back in; sound effects keep playing. */
+function toggleMusic(): void {
+  muted = !muted;
+  if (!audio) return;
+  const { context, music } = audio;
+  music.gain.setTargetAtTime(muted ? 0 : musicLevel, context.currentTime, 0.05);
+}
+
 // Must be called from a user gesture; browsers block audio before that.
 // Audio failures must never stop the game.
 function startAudio(): void {
@@ -59,6 +70,8 @@ function startAudio(): void {
   try {
     if (!audio) {
       audio = createAudioBus();
+      musicLevel = audio.music.gain.value;
+      if (muted) audio.music.gain.value = 0;
       startMusic(audio);
     }
     audio.context.resume().catch(console.warn);
@@ -172,6 +185,7 @@ async function start(): Promise<void> {
       styleLabel.textContent = STYLES[style]!;
     }
     if (event.code === "KeyR") ride = startRide(level);
+    if (event.code === "KeyM") toggleMusic();
   });
   addEventListener("keyup", (event) => {
     const key = KEYS.get(event.code);

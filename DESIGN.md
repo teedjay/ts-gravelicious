@@ -27,6 +27,7 @@ Desktop keyboard. No gears.
 | A/D   | Steer left/right                              |
 | B     | Brake the back wheel; with steering, it skids |
 | Space | Controlled jump, over small rocks and roots   |
+| M     | Mute or unmute the music                      |
 | R     | Restart, same seed **(Proposed)**             |
 
 ## Speed, effort and energy (Proposed)
