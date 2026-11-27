@@ -32,6 +32,7 @@ const pose = (): Mutable<Pose> => ({
   scale: 1,
 });
 
+const NEAR = 5; // meters from the camera where dust starts to shrink
 const SWING_ANGLE = 15 * Math.PI / 180; // around the rider, in a turn
 const ORBIT_START = 1; // seconds after the finish; ends as the rider stops
 const ORBIT_ANGLE = Math.PI + PHOTO_ANGLE; // from behind, around the left and front
@@ -64,46 +65,133 @@ export function createFramer(
   const random = createRandom(1);
   const spread = (size: number) => (random() - 0.5) * size;
 
-  const dust = Array.from({ length: DUST_COUNT }, () => ({
-    ...pose(),
-    scale: 0,
-    age: 1,
-    vx: 0,
-    vy: 0,
-    vz: 0,
-  }));
-  let nextDust = 0;
-  let dustDebt = 0;
+  // Two pools of dust: gravel colored, then dirt colored.
+  const motes = () =>
+    Array.from({ length: DUST_COUNT }, () => ({
+      ...pose(),
+      scale: 0,
+      age: 1, // 0..1 over its life
+      rate: 1, // of aging, per second
+      size: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      whirl: 0,
+      chip: false, // a flung stone or clod, not a cloud
+    }));
+  const pools = [motes(), motes()];
+  const next = [0, 0];
+  let cloudDebt = 0, chipDebt = 0;
 
-  function puff(ride: Ride, force: number): void {
-    const d = dust[nextDust]!;
-    nextDust = (nextDust + 1) % DUST_COUNT;
+  /** One mote from the back tire, carried along by part of its speed. */
+  function emit(
+    ride: Ride,
+    surface: number,
+    chip: boolean,
+    size: number,
+    carry: number,
+    spray: number,
+    lift: number,
+  ): void {
+    const pool = pools[surface]!;
+    const d = pool[next[surface]!]!;
+    next[surface] = (next[surface]! + 1) % DUST_COUNT;
+    const sin = Math.sin(ride.course), cos = Math.cos(ride.course);
+    // In a skid the back wheel slides out and throws to the outside.
+    const out = ride.skid ? Math.sign(ride.course - ride.heading) : 0;
+    const side = spread(spray) + out * spray * (0.5 + random());
     d.age = 0;
+    d.chip = chip;
+    d.size = size * (0.6 + 0.8 * random());
+    d.rate = chip ? 1.1 + random() * 0.6 : 0.75 + random() * 0.5;
     d.x = ride.x - Math.sin(ride.heading) * 0.6 + spread(0.3);
-    d.y = ride.y - ride.gap + 0.1;
+    d.y = ride.y - ride.gap + (chip ? 0.05 : d.size * 0.2);
     d.z = -ride.p + Math.cos(ride.heading) * 0.6 + spread(0.3);
-    // Dragged along a little, so that it trails behind the bike.
-    d.vx = Math.sin(ride.course) * ride.speed * 0.5 + spread(force);
-    d.vy = ride.speed * 0.5 * Math.tan(ride.camPitch) + 0.8 +
-      random() * force * 0.5;
-    d.vz = -Math.cos(ride.course) * ride.speed * 0.5 + spread(force);
+    const ahead = ride.speed * carry * (0.7 + 0.6 * random());
+    d.vx = sin * ahead + cos * side;
+    d.vz = -cos * ahead + sin * side;
+    d.vy = lift * (0.4 + 0.6 * random());
     d.yaw = random() * 6;
+    d.pitch = spread(1);
+    d.whirl = spread(chip ? 24 : 3);
   }
 
   function updateDust(ride: Ride, dt: number): void {
+    const surface =
+      ride.offRoad || level.nearestRoad(ride.x, ride.p).kind !== "gravel"
+        ? 1
+        : 0;
+    const grounded = ride.gap < 0.15;
     if (ride.landings > last.landings) {
-      for (let i = 0; i < 4 + ride.impact * 12; i++) puff(ride, 5);
+      for (let i = 0; i < 6 + ride.impact * 14; i++) {
+        emit(ride, surface, false, 0.45, 0.3, 4, 2);
+        if (i % 2 === 0) emit(ride, surface, true, 0.1, 0.5, 4, 4);
+      }
     }
-    if (ride.gap < 0.15 && ride.speed > 8) {
-      dustDebt += dt * (ride.skid ? 60 : ride.offRoad ? 30 : 18);
+    const braking = ride.braking && ride.speed > 1.5;
+    if (braking && !last.braking && ride.speed > 8) {
+      // The bite of the brake: a burst before the trail.
+      for (let i = 0; i < 14; i++) {
+        emit(ride, surface, false, 0.4, 0.3, 5, 1.2);
+        emit(ride, surface, true, 0.1, 0.55, 3.5, 5);
+      }
     }
-    for (; dustDebt >= 1; dustDebt--) puff(ride, ride.skid ? 4 : 2);
-    for (const d of dust) {
-      d.age += dt * 1.8;
-      d.x += d.vx * dt;
-      d.y += d.vy * dt;
-      d.z += d.vz * dt;
-      d.scale = d.age < 1 ? 0.28 * Math.sin(Math.PI * Math.sqrt(d.age)) : 0;
+    const fast = Math.min(1, ride.speed / 25);
+    if (braking) {
+      cloudDebt += dt * (20 + 50 * fast) * (ride.skid ? 1.4 : 1);
+      chipDebt += dt * (8 + 22 * fast) * (ride.skid ? 1.6 : 1);
+    } else if (grounded && ride.speed > 8) {
+      cloudDebt += dt * (ride.skid ? 60 : ride.offRoad ? 30 : 18);
+    }
+    for (; cloudDebt >= 1; cloudDebt--) {
+      if (braking) {
+        emit(ride, surface, false, 0.3 + 0.3 * fast, 0.25, 4.5, 1);
+      } else {
+        emit(ride, surface, false, 0.28, 0.5, ride.skid ? 4 : 2, 1.5);
+      }
+    }
+    for (; chipDebt >= 1; chipDebt--) {
+      emit(ride, surface, true, 0.09, 0.55, 3.5, 3 + 3 * fast);
+    }
+
+    for (const pool of pools) {
+      for (const d of pool) {
+        if (d.age >= 1) {
+          d.scale = 0;
+          continue;
+        }
+        d.age = Math.min(1, d.age + dt * d.rate);
+        const drag = Math.exp(-(d.chip ? 0.5 : 2.4) * dt);
+        d.vx *= drag;
+        d.vz *= drag;
+        // Stones fall; clouds slow down and drift up.
+        d.vy = d.chip ? d.vy - 9.8 * dt : d.vy * drag + 0.25 * dt;
+        d.x += d.vx * dt;
+        d.y += d.vy * dt;
+        d.z += d.vz * dt;
+        if (d.chip && d.vy < 0) {
+          const ground = level.groundAt(d.x, -d.z) + 0.04;
+          if (d.y < ground) {
+            d.y = ground;
+            d.vy *= -0.35;
+            d.vx *= 0.5;
+            d.vz *= 0.5;
+            d.whirl *= 0.5;
+          }
+        }
+        d.yaw += d.whirl * dt;
+        d.roll += d.whirl * 0.4 * dt;
+        // Clouds billow out, then shrink away.
+        const grow = d.chip ? 1 : 1 - 0.75 * (1 - d.age) ** 3;
+        const fade = d.age < 0.6 ? 1 : 1 - ((d.age - 0.6) / 0.4) ** 2;
+        // Close to the camera it gets out of the way, to keep the view clear.
+        const near = Math.hypot(
+          d.x - camera.x,
+          d.y - camera.y,
+          d.z - camera.z,
+        ) / NEAR;
+        d.scale = d.size * grow * fade * (near < 1 ? near * near : 1);
+      }
     }
   }
 
@@ -132,7 +220,7 @@ export function createFramer(
     }
   }
 
-  const last = { time: 0, landings: 0 };
+  const last = { time: 0, landings: 0, braking: false };
   const frame = {
     time: 0,
     shade: 0,
@@ -145,7 +233,8 @@ export function createFramer(
       rear,
       front,
       ...body,
-      ...dust,
+      ...pools[0]!,
+      ...pools[1]!,
       ...streaks,
     ],
   };
@@ -158,6 +247,7 @@ export function createFramer(
     frame.shade = ride.shade;
     last.time = ride.time;
     last.landings = ride.landings;
+    last.braking = ride.braking && ride.speed > 1.5;
 
     const rest = restLean(ride);
     const roll = rest - ride.lean * Math.min(0.75, ride.speed * 0.04);

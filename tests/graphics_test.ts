@@ -81,7 +81,7 @@ Deno.test("meshes are finite, and the terrain faces up", () => {
       createBike(),
       ...createBody(),
       createWheel(),
-      createDust(),
+      ...STYLES.flatMap((_, style) => createDust(style)),
       createStreak(),
       ...STYLES.map((_, style) => createWorld(createLevel(1), style)),
     ]

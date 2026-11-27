@@ -29,6 +29,7 @@ export interface Ride {
   readonly offRoad: boolean;
   readonly jumpHeld: boolean;
   readonly jumpBuffer: number; // seconds a jump press stays valid
+  readonly braking: boolean; // the rear wheel brakes on the ground
   readonly skid: boolean;
   readonly impact: number; // 0..1, landing force, decays
   readonly jumps: number; // so far
@@ -56,6 +57,7 @@ export const STOP_SECONDS = 5.5;
 const TURN_RATE = 2.8;
 const TURN_SPEED = 19;
 const CONTACT = 0.15; // below this gap the tires still grip
+const BRAKE = 22; // m/s², on top of drag and slope
 const MAX_HEADING = 1.3; // never turns back
 
 const approach = (from: number, to: number, rate: number, dt: number) =>
@@ -95,6 +97,7 @@ export function startRide(level: Level): Ride {
     offRoad: false,
     jumpHeld: false,
     jumpBuffer: 0,
+    braking: false,
     skid: false,
     impact: 0,
     jumps: 0,
@@ -166,7 +169,7 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
   if (grip) {
     if (hard) speed += Math.min(7, 90 / Math.max(speed, 1)) * dt;
     if (easy) speed += Math.min(4, 45 / Math.max(speed, 1)) * dt;
-    if (input.brake) speed -= 11 * dt;
+    if (input.brake) speed -= BRAKE * dt;
     if (r.offRoad) speed -= speed * 0.22 * dt;
     speed -= (0.4 + SLOPE_PULL * grade) * dt;
   }
@@ -284,6 +287,7 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
     offRoad,
     jumpHeld: input.jump,
     jumpBuffer,
+    braking: input.brake && grip,
     skid,
     impact,
     jumps,

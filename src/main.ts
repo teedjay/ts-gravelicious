@@ -14,6 +14,7 @@ import { startMusic } from "./audio/music.ts";
 import { playHit, playJump, playLand } from "./audio/sfx.ts";
 import {
   type AudioBus,
+  BODY_PARTS,
   DUST_COUNT,
   type Mesh,
   STREAK_COUNT,
@@ -100,6 +101,18 @@ function hudText({ time, speed, p, finished }: Ride, length: number): string {
   return `${time.toFixed(1)} s   ${Math.round(speed * 3.6)} km/h   ${percent}%`;
 }
 
+/** Gravel dust, then dirt dust, in the colors of a scenery style. */
+function dustMeshes(style: number): Mesh[] {
+  const [gravel, dirt] = createDust(style);
+  return [
+    ...Array<Mesh>(DUST_COUNT).fill(gravel),
+    ...Array<Mesh>(DUST_COUNT).fill(dirt),
+  ];
+}
+
+// After the world, shadow, bike, crank, wheels and body.
+const FIRST_DUST = 6 + BODY_PARTS.length;
+
 async function start(): Promise<void> {
   const level = createLevel(SEED);
   let style = 0;
@@ -113,7 +126,7 @@ async function start(): Promise<void> {
     wheel,
     wheel,
     ...createBody(),
-    ...Array<Mesh>(DUST_COUNT).fill(createDust()),
+    ...dustMeshes(style),
     ...Array<Mesh>(STREAK_COUNT).fill(createStreak()),
   ], fail);
   const frameOf = createFramer(level);
@@ -153,6 +166,9 @@ async function start(): Promise<void> {
     if (choice !== style && STYLES[choice] !== undefined) {
       style = choice;
       renderer.setMesh(0, createWorld(level, style));
+      dustMeshes(style).forEach((mesh, i) =>
+        renderer.setMesh(FIRST_DUST + i, mesh)
+      );
       styleLabel.textContent = STYLES[style]!;
     }
     if (event.code === "KeyR") ride = startRide(level);

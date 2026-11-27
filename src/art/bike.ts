@@ -9,13 +9,15 @@ import {
   WHEEL_BASE,
   WHEEL_RADIUS,
 } from "../contracts.ts";
-import { createBuilder, type Vec3 } from "./builder.ts";
+import { createBuilder, mix, type Vec3 } from "./builder.ts";
+import { SCENERY } from "./styles.ts";
 
 const FRAME: Vec3 = [0.95, 0.35, 0.1];
 const DARK: Vec3 = [0.12, 0.12, 0.15];
 const JERSEY: Vec3 = [0.1, 0.55, 0.85];
 const SKIN: Vec3 = [0.9, 0.68, 0.52];
 const HELMET: Vec3 = [0.98, 0.95, 0.9];
+const WHITE: Vec3 = [1, 1, 1];
 
 /** Faces -z, with the ground at y = 0. */
 export function createBike(): Mesh {
@@ -111,17 +113,29 @@ export function createShadow(): Mesh {
   return b.build();
 }
 
-/** Roughly unit-sized octahedron. */
-export function createDust(): Mesh {
-  const b = createBuilder();
-  const color: Vec3 = [0.83, 0.78, 0.68];
-  const ring: Vec3[] = [[0.5, 0, 0], [0, 0, -0.5], [-0.5, 0, 0], [0, 0, 0.5]];
-  for (let i = 0; i < 4; i++) {
-    const a = ring[i]!, c = ring[(i + 1) % 4]!;
-    b.face([a, c, [0, 0.5, 0]], color);
-    b.face([c, a, [0, -0.5, 0]], color);
-  }
-  return b.build();
+const PUFF = [0, 0, 0.75, 0.18, 1, 0.5, 0.75, 0.82, 0, 1];
+
+/**
+ * A unit-sized round puff of dust, lighter than the ground and brightest on top.
+ * The meshes come in pairs per scenery style: gravel dust, then dirt dust.
+ */
+export function createDust(style: number): readonly [Mesh, Mesh] {
+  const puff = (ground: Vec3) => {
+    const b = createBuilder();
+    const color = mix(ground, WHITE, 0.45);
+    b.lathe(
+      [0, -0.5, 0],
+      PUFF,
+      0.5,
+      1,
+      9,
+      mix(color, ground, 0.5),
+      mix(color, WHITE, 0.6),
+    );
+    return b.build();
+  };
+  const scenery = SCENERY[style]!;
+  return [puff(scenery.gravel), puff(scenery.dirt)];
 }
 
 /** A line of wind along z, bright enough to stay white in every light band. */

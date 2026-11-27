@@ -108,13 +108,13 @@ export interface FrameState {
   readonly camera: Camera;
   /**
    * One per mesh, in this order: world, shadow, bike, crank, rear and front
-   * wheel, the BODY_PARTS, then DUST_COUNT dust puffs and STREAK_COUNT wind
-   * streaks.
+   * wheel, the BODY_PARTS, then DUST_COUNT dust puffs on gravel, DUST_COUNT
+   * on dirt, and STREAK_COUNT wind streaks.
    */
   readonly poses: readonly Pose[];
 }
 
-export const DUST_COUNT = 32;
+export const DUST_COUNT = 96; // per surface
 export const STREAK_COUNT = 24;
 
 /** Bike dimensions (meters) shared by the meshes and the poses. */
