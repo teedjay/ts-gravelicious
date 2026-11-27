@@ -1,0 +1,56 @@
+# Publishes the game to https://teedjay.github.io/gravelicious/ on demand.
+#
+# Needs the secret PAGES_TOKEN: a fine-grained personal access token with
+# "Contents: Read and write" on the repository teedjay/teedjay.github.io only.
+name: Deploy to teedjay.github.io
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the game
+        uses: actions/checkout@v4
+
+      - name: Install Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: 2.9.8
+
+      - name: Check, test and build
+        run: |
+          deno task check
+          deno task test
+          deno task build
+
+      - name: Check out the site
+        uses: actions/checkout@v4
+        with:
+          repository: teedjay/teedjay.github.io
+          ref: master
+          token: ${{ secrets.PAGES_TOKEN }}
+          path: site
+
+      - name: Publish
+        working-directory: site
+        run: |
+          mkdir -p gravelicious
+          cp ../dist/game.html gravelicious/index.html
+          git add gravelicious/index.html
+          if git diff --cached --quiet; then
+            echo "The site already has this build."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Publish Gravelicious from ${GITHUB_REPOSITORY}@${GITHUB_SHA::7}"
+          git push

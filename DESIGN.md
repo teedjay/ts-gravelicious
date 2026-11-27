@@ -1,4 +1,4 @@
-# Gravelicius: design brief
+# Gravelicious: design brief
 
 Status: draft. **(Proposed)** marks ideas that the user has not decided yet.
 Numbers are starting points for playtesting.

@@ -1,4 +1,4 @@
-# Gravelicius
+# Gravelicious
 
 A minimalist WebGPU game, shipped as one offline HTML file.
 
@@ -32,6 +32,8 @@ bundle API is experimental, so recheck it after upgrading Deno (developed on
 - `deno task build`: type-check and write `dist/game.html`.
 - `deno task check`: formatter, linter and type checker.
 - `deno task test`: unit and build tests.
+- The GitHub Actions workflow "Deploy to teedjay.github.io" (run by hand)
+  publishes the build to https://teedjay.github.io/gravelicious/.
 
 A change is done when check, test and build all pass. Visual and audio changes
 must also be seen and heard in a browser.
@@ -53,16 +55,16 @@ cross-module interface.
 
 ## Ownership
 
-| Agent                        | Owns                                                                                                              |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `lead-architect`             | `CLAUDE.md`, `.claude/`, `deno.json`, `.gitignore`, `tools/`, `src/main.ts`, `src/contracts.ts`, `src/index.html` |
-| `gameplay-engineer`          | `src/game/`                                                                                                       |
-| `webgpu-engineer`            | `src/gpu/`                                                                                                        |
-| `shader-artist`              | `src/shaders/`                                                                                                    |
-| `procedural-graphics-artist` | `src/art/`                                                                                                        |
-| `sound-designer`             | `src/audio/bus.ts`, `src/audio/sfx.ts`                                                                            |
-| `music-composer`             | `src/audio/music.ts`                                                                                              |
-| `qa-engineer`                | `tests/`                                                                                                          |
+| Agent                        | Owns                                                                                                                          |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `lead-architect`             | `CLAUDE.md`, `.claude/`, `.github/`, `deno.json`, `.gitignore`, `tools/`, `src/main.ts`, `src/contracts.ts`, `src/index.html` |
+| `gameplay-engineer`          | `src/game/`                                                                                                                   |
+| `webgpu-engineer`            | `src/gpu/`                                                                                                                    |
+| `shader-artist`              | `src/shaders/`                                                                                                                |
+| `procedural-graphics-artist` | `src/art/`                                                                                                                    |
+| `sound-designer`             | `src/audio/bus.ts`, `src/audio/sfx.ts`                                                                                        |
+| `music-composer`             | `src/audio/music.ts`                                                                                                          |
+| `qa-engineer`                | `tests/`                                                                                                                      |
 
 Each file has one owner. Agents edit only their own files and report changes
 needed elsewhere. Contract changes go through the lead architect.

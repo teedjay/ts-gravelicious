@@ -1,6 +1,6 @@
-# Gravelicius
+# Gravelicious
 
-"Gravelicius" (a portmanteau of gravel and delicious) is an informal cycling
+"Gravelicious" (a portmanteau of gravel and delicious) is an informal cycling
 slang term and hashtag used online to describe enjoyable, scenic, or challenging
 gravel biking routes and rides.
 
@@ -43,6 +43,14 @@ first key press starts the sound.
 | `deno task build` | Type-check and write `dist/game.html`                                     |
 | `deno task check` | Check formatting, lint and types                                          |
 | `deno task test`  | Run the tests                                                             |
+
+## Publish
+
+Run the workflow **Deploy to teedjay.github.io** from the Actions tab. It
+checks, tests and builds the game, then commits it to
+https://teedjay.github.io/gravelicious/. It needs the repository secret
+`PAGES_TOKEN`: a fine-grained token with Contents read and write access to
+`teedjay/teedjay.github.io` only.
 
 See [CLAUDE.md](CLAUDE.md) for the architecture and principles.
 
