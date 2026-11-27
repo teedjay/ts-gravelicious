@@ -9,6 +9,7 @@ const COUNT = (TO - FROM) / STEP + 1;
 const GRAVEL_HALF_WIDTH = 3.5;
 const TRACK_HALF_WIDTH = 1.4;
 const MAX_HEADING = 1.05; // keeps roads moving forward, so they never turn back
+const TRACK_RADIUS = 50; // meters; full speed turns at about 35 on the ground, 50 in the air
 const RAMP_SIDE = 4; // meters over which a ramp's side falls to the ground
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -21,6 +22,18 @@ function sample(values: Float64Array, p: number): number {
   const f = clamp((p - FROM) / STEP, 0, COUNT - 1.001);
   const i = Math.floor(f);
   return values[i]! + (values[i + 1]! - values[i]!) * (f - i);
+}
+
+/** The sharpest curvature, in 1/m, of `line` plus `shape` from index `first` on. */
+function sharpest(line: Float64Array, shape: Float64Array, first: number) {
+  const x = (k: number) => line[first + k]! + shape[k]!;
+  let most = 0;
+  for (let k = 1; k < shape.length - 1; k++) {
+    const slope = (x(k + 1) - x(k - 1)) / (2 * STEP);
+    const change = (x(k + 1) - 2 * x(k) + x(k - 1)) / (STEP * STEP);
+    most = Math.max(most, Math.abs(change) / (1 + slope * slope) ** 1.5);
+  }
+  return most;
 }
 
 interface BuiltRoad extends Road {
@@ -51,6 +64,17 @@ function buildRoad(
     xAt: (p) => sample(xs, p),
     headingAt: (p) => sample(headings, p),
   };
+}
+
+/** The sharpest curvature of a road, in 1/m, between `from` and `to`. */
+function sharpestBend(road: Road, from: number, to: number): number {
+  let most = 0;
+  for (let p = from; p < to; p += STEP) {
+    const heading = road.headingAt(p);
+    const turn = Math.abs(road.headingAt(p + STEP) - heading) / STEP;
+    most = Math.max(most, turn * Math.cos(heading));
+  }
+  return most;
 }
 
 // The gravel counts even just outside the terrain, where normals are sampled.
@@ -123,36 +147,62 @@ export function createLevel(seed: number): Level {
     base[i] = base[i - 1]! + slope * STEP;
   }
 
-  /** Moves a line sideways inside a fork, with bends, and back again. */
+  /**
+   * Moves a line sideways inside a fork, with bends, and back again. Wide
+   * swings take longer, and the bends flatten until no turn is tighter than
+   * `radius`, so that a bike at full speed can follow it.
+   */
   function swing(
     out: Float64Array,
     fork: { from: number; to: number },
     offset: number,
     bend: number,
     period: number,
+    radius: number,
   ): void {
     const length = fork.to - fork.from;
     const phase = random() * 2 * Math.PI;
-    for (let i = indexOf(fork.from); i <= indexOf(fork.to); i++) {
-      const t = clamp((pOf(i) - fork.from) / length, 0, 1);
-      const away = smooth(Math.min(1, Math.min(t, 1 - t) / 0.3));
-      const wave = Math.sin(
-        phase + (pOf(i) - fork.from) * 2 * Math.PI / period,
-      );
-      out[i] = out[i]! + offset * away + bend * wave * away * away;
+    const ease = Math.abs(offset) > 12 ? 0.42 : 0.36;
+    const first = indexOf(fork.from), last = indexOf(fork.to);
+    const shape = new Float64Array(last - first + 1);
+    // Shifts the bends away from the sharpest part of the swing before
+    // flattening them.
+    let scale = 1;
+    search: for (let tenths = 10; tenths >= 0; tenths--) {
+      scale = tenths / 10;
+      for (let shift = 0; shift < 8; shift++) {
+        for (let i = first; i <= last; i++) {
+          const t = clamp((pOf(i) - fork.from) / length, 0, 1);
+          const away = smooth(Math.min(1, Math.min(t, 1 - t) / ease));
+          const wave = Math.sin(
+            phase + shift * Math.PI / 4 +
+              (pOf(i) - fork.from) * 2 * Math.PI / period,
+          );
+          shape[i - first] = offset * away + bend * scale * wave * away * away;
+        }
+        if (sharpest(out, shape, first) * radius <= 1) break search;
+      }
     }
+    for (let i = first; i <= last; i++) out[i] = out[i]! + shape[i - first]!;
   }
 
   const gravelXs = base.slice();
   const tracks: BuiltRoad[] = [];
   forks.forEach((fork, index) => {
     const side = random() < 0.5 ? -1 : 1; // where the gravel swings out
-    swing(gravelXs, fork, side * between(25, 30), 6, between(120, 140));
+    swing(
+      gravelXs,
+      fork,
+      side * between(25, 30),
+      6,
+      between(120, 140),
+      0,
+    );
     // Every other fork has a third route.
     const offsets = index % 2 === 0 ? [-8] : [0, -24];
     offsets.forEach((offset, i) => {
       const xs = base.slice();
-      swing(xs, fork, side * offset, 2.5, between(72, 85));
+      swing(xs, fork, side * offset, 2.5, between(72, 85), TRACK_RADIUS);
       const slot = -side * (i + 1);
       tracks.push(buildRoad("track", fork.from, fork.to, slot, xs));
     });
@@ -221,9 +271,16 @@ export function createLevel(seed: number): Level {
   }
   for (const track of tracks) {
     const margin = (track.to - track.from) * 0.25;
-    let p = track.from + margin;
-    for (; p < track.to - margin; p += between(45, 75)) {
-      addRamp(track, p, between(0.7, 1.1));
+    for (let p = track.from + margin; p < track.to - margin;) {
+      // The bike turns less in the air, so a lip goes where the track bends
+      // gently from just before it to well after the landing.
+      let lip = p, gentlest = Infinity;
+      for (let q = p; q < Math.min(p + 25, track.to - margin); q += 4) {
+        const bend = sharpestBend(track, q - 10, q + 30);
+        if (bend < gentlest - 0.002) [lip, gentlest] = [q, bend];
+      }
+      addRamp(track, lip, between(0.7, 1.1));
+      p = lip + between(45, 75);
     }
   }
 

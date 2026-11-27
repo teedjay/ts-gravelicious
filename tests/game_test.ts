@@ -27,19 +27,37 @@ const IDLE: Input = {
 };
 const DT = 1 / 60;
 
+/**
+ * How the autopilot aims: at a point `near` meters plus `far` seconds of speed
+ * ahead, steering when it is more than `slack` radians off.
+ */
+interface Line {
+  readonly near: number;
+  readonly far: number;
+  readonly slack: number;
+}
+const LINE: Line = { near: 5, far: 0.35, slack: 0.07 };
+
 /** Pedals hard and steers along the gravel, or along tracks where there are any. */
 function autopilot(
   ride: Ride,
   level: Level,
   pick?: (tracks: Road[]) => Road,
+  line = LINE,
 ): Input {
-  const p = ride.p + (5 + ride.speed * 0.35) * Math.cos(ride.heading);
+  const p = ride.p +
+    (line.near + ride.speed * line.far) * Math.cos(ride.heading);
   const tracks = level.roads.filter((r) =>
     r.kind === "track" && p > r.from && p < r.to
   );
   const road = pick && tracks.length > 0 ? pick(tracks) : level.roads[0]!;
   const error = Math.atan2(road.xAt(p) - ride.x, p - ride.p) - ride.heading;
-  return { ...IDLE, hard: true, left: error < -0.07, right: error > 0.07 };
+  return {
+    ...IDLE,
+    hard: true,
+    left: error < -line.slack,
+    right: error > line.slack,
+  };
 }
 
 function finish(level: Level, pick?: (tracks: Road[]) => Road) {
@@ -195,6 +213,168 @@ Deno.test("tracks are faster than gravel when ridden cleanly", () => {
     saved += gravel - track;
   }
   assert(saved / 10 > 4, `Only ${saved / 10} s faster on average`);
+});
+
+// Lines that together ride almost every route without touching its edge.
+const CLEAN_LINES: readonly Line[] = [
+  { near: 6, far: 0.3, slack: 0.03 },
+  { near: 8, far: 0.25, slack: 0.03 },
+  { near: 5, far: 0.35, slack: 0.03 },
+  { near: 4, far: 0.4, slack: 0.03 },
+];
+
+/**
+ * Where no line stays on the road: tries each key for a moment followed by the
+ * autopilot, and presses the one that keeps furthest inside the road's edge.
+ */
+function carefulPilot(ride: Ride, level: Level, road: Road): Input {
+  const gravel = level.roads[0]!;
+  const line = CLEAN_LINES[0]!;
+  const pick = () => road;
+  const follow = (r: Ride) =>
+    autopilot(r, level, road === gravel ? undefined : pick, line);
+  const hard = { ...IDLE, hard: true };
+  const keys = [hard, { ...hard, left: true }, { ...hard, right: true }];
+  let best = follow(ride), lowest = Infinity;
+  for (const first of [best, ...keys]) {
+    let r = ride, risk = 0;
+    for (let i = 0; i < 75; i++) { // 1/4 s of the key, then 1 s of autopilot
+      r = advance(r, i < 15 ? first : follow(r), level, DT);
+      const on = r.p > road.from && r.p < road.to ? road : gravel;
+      const side = Math.abs(r.x - on.xAt(r.p)) * Math.cos(on.headingAt(r.p));
+      risk += Math.max(0, side - on.halfWidth + 0.3) ** 2 +
+        (r.offRoad ? 10 : 0);
+    }
+    if (risk < lowest) [best, lowest] = [first, risk];
+  }
+  return best;
+}
+
+/**
+ * Rides one road from `start` through its fork, pedaling hard and never
+ * braking. Returns the seconds from p = from to p = to, and why the ride was
+ * not flawless, if it was not.
+ */
+function crossFork(
+  start: Ride,
+  level: Level,
+  road: Road,
+  fork: { from: number; to: number },
+  pilot: (ride: Ride) => Input,
+): { seconds: number; flaw?: string } {
+  let ride = start, enter = NaN;
+  while (ride.time - start.time < 40) {
+    const input = pilot(ride);
+    if (input.brake || !input.hard) return { seconds: NaN, flaw: "eased" };
+    const last = ride;
+    ride = advance(ride, input, level, DT);
+    const at = (p: number) =>
+      last.time + (ride.time - last.time) * (p - last.p) / (ride.p - last.p);
+    if (last.p < fork.from && ride.p >= fork.from) enter = at(fork.from);
+    if (ride.p < fork.from) continue;
+    const t = (ride.p - fork.from) / (fork.to - fork.from);
+    if (ride.offRoad) {
+      return {
+        seconds: NaN,
+        flaw: `off road at p ${ride.p.toFixed(0)}, t ${t.toFixed(2)}`,
+      };
+    }
+    if (ride.hits > start.hits) return { seconds: NaN, flaw: "hit a rock" };
+    if (t > 0.3 && t < 0.7 && level.nearestRoad(ride.x, ride.p) !== road) {
+      return {
+        seconds: NaN,
+        flaw: `lost the road at p ${ride.p.toFixed(0)}, t ${t.toFixed(2)}`,
+      };
+    }
+    if (ride.p >= fork.to) return { seconds: at(fork.to) - enter };
+  }
+  return { seconds: NaN, flaw: "too slow" };
+}
+
+/** The fastest flawless ride of the autopilot through one fork. */
+function flawless(
+  start: Ride,
+  level: Level,
+  road: Road,
+  fork: { from: number; to: number },
+) {
+  const gravel = level.roads[0]!;
+  const pick = () => road;
+  let seconds = Infinity, flaw = "";
+  for (const line of CLEAN_LINES) {
+    const ride = crossFork(
+      start,
+      level,
+      road,
+      fork,
+      (r) => autopilot(r, level, road === gravel ? undefined : pick, line),
+    );
+    if (ride.flaw) flaw = ride.flaw;
+    else seconds = Math.min(seconds, ride.seconds);
+  }
+  if (seconds === Infinity) {
+    const ride = crossFork(
+      start,
+      level,
+      road,
+      fork,
+      (r) => carefulPilot(r, level, road),
+    );
+    if (ride.flaw) flaw = ride.flaw;
+    else seconds = ride.seconds;
+  }
+  return { seconds, flaw };
+}
+
+// Flawless: pedals hard, never brakes, never hits a rock and never leaves the
+// road. Every route of a fork starts from the same state, 30 m before it, and
+// is timed from p = from to p = to.
+Deno.test("a flawless ride through every track beats one on the gravel beside it", () => {
+  const failures: string[] = [];
+  for (let seed = 1; seed <= 40; seed++) {
+    // Without rocks, which a flawless rider never hits.
+    const level: Level = { ...createLevel(seed), obstacles: [] };
+    const gravel = level.roads[0]!;
+    const tracks = level.roads.slice(1);
+    let ride = startRide(level);
+    for (const from of new Set(tracks.map((t) => t.from))) {
+      // Both rides leave from the same state, before the fork.
+      while (ride.p < from - 30) {
+        ride = advance(
+          ride,
+          autopilot(ride, level, undefined, CLEAN_LINES[0]),
+          level,
+          DT,
+        );
+      }
+      const forkOf = tracks.find((t) => t.from === from)!;
+      const onGravel = flawless(ride, level, gravel, forkOf);
+      for (const track of tracks.filter((t) => t.from === from)) {
+        const onTrack = flawless(ride, level, track, track);
+        const where = `Seed ${seed}, fork p ${from.toFixed(0)}..${
+          track.to.toFixed(0)
+        }, slot ${track.slot}`;
+        for (
+          const [name, r] of [["Gravel", onGravel], ["Track", onTrack]] as const
+        ) {
+          if (r.seconds === Infinity) {
+            failures.push(
+              `${where}: ${name} never ridden flawlessly (${r.flaw})`,
+            );
+          }
+        }
+        const both = Number.isFinite(onTrack.seconds + onGravel.seconds);
+        if (both && !(onTrack.seconds < onGravel.seconds)) {
+          failures.push(
+            `${where}: track ${onTrack.seconds.toFixed(2)} s, gravel ${
+              onGravel.seconds.toFixed(2)
+            } s`,
+          );
+        }
+      }
+    }
+  }
+  assert(failures.length === 0, failures.join("\n"));
 });
 
 Deno.test("hard pedaling beats easy pedaling, which beats rolling", () => {
