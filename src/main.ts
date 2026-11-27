@@ -90,8 +90,8 @@ const KEYS = new Map<string, keyof typeof input>([
   ["KeyS", "easy"],
   ["KeyA", "left"],
   ["KeyD", "right"],
-  ["KeyI", "brake"],
-  ["KeyO", "jump"],
+  ["KeyB", "brake"],
+  ["Space", "jump"],
 ]);
 
 function hudText({ time, speed, p, finished }: Ride, length: number): string {
@@ -143,7 +143,9 @@ async function start(): Promise<void> {
 
   addEventListener("pointerdown", startAudio);
   addEventListener("keydown", (event) => {
-    if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (KEYS.has(event.code)) event.preventDefault();
+    if (event.repeat) return;
     startAudio();
     const key = KEYS.get(event.code);
     if (key) input[key] = true;

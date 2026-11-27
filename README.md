@@ -32,8 +32,8 @@ open dist/game.html
 The result is a single file of about 54 KiB that contains everything and makes
 no network requests. Copy it anywhere and open it; no server is needed.
 
-W pedals hard, S pedals easy, A/D steer, I brakes, O jumps and R restarts. The
-first key press starts the sound.
+W pedals hard, S pedals easy, A/D steer, B brakes, Space jumps and R restarts.
+The first key press starts the sound.
 
 ## Develop
 

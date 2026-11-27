@@ -19,15 +19,15 @@ arcade speed, never a simulator.
 
 Desktop keyboard. No gears.
 
-| Key | Action                                        |
-| --- | --------------------------------------------- |
-| W   | Pedal hard                                    |
-| S   | Pedal easy                                    |
-| -   | Neither W nor S: stop pedaling and roll       |
-| A/D | Steer left/right                              |
-| I   | Brake the back wheel; with steering, it skids |
-| O   | Controlled jump, over small rocks and roots   |
-| R   | Restart, same seed **(Proposed)**             |
+| Key   | Action                                        |
+| ----- | --------------------------------------------- |
+| W     | Pedal hard                                    |
+| S     | Pedal easy                                    |
+| -     | Neither W nor S: stop pedaling and roll       |
+| A/D   | Steer left/right                              |
+| B     | Brake the back wheel; with steering, it skids |
+| Space | Controlled jump, over small rocks and roots   |
+| R     | Restart, same seed **(Proposed)**             |
 
 ## Speed, effort and energy (Proposed)
 
