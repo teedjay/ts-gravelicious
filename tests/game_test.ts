@@ -1,19 +1,30 @@
 import {
+  ALL_FEATURES,
   ARM,
   BODY_PARTS,
   CRANK_LENGTH,
+  type Features,
   type FrameState,
   type Input,
   LEG,
   type Level,
   type Pose,
   type Road,
+  type Runner,
+  RUNNER_COUNT,
+  STREAK_COUNT,
   TORSO,
 } from "../src/contracts.ts";
 import { createFramer } from "../src/game/frame.ts";
 import { createFpsCounter } from "../src/game/fps.ts";
 import { createLevel } from "../src/game/level.ts";
-import { advance, type Ride, startRide } from "../src/game/ride.ts";
+import {
+  advance,
+  type Ride,
+  startRide,
+  TURBO_SECONDS,
+} from "../src/game/ride.ts";
+import { placeRunner } from "../src/game/runners.ts";
 import { type Mat4, model } from "../src/gpu/matrix.ts";
 import { assert } from "./assert.ts";
 
@@ -26,6 +37,14 @@ const IDLE: Input = {
   jump: false,
 };
 const DT = 1 / 60;
+// Clean rides avoid everything, so routes compare without animals or mud.
+const NO_FEATURES: Features = {
+  animals: false,
+  water: false,
+  mud: false,
+  fans: false,
+  dogs: false,
+};
 
 /**
  * How the autopilot aims: at a point `near` meters plus `far` seconds of speed
@@ -191,7 +210,8 @@ Deno.test("every choice of routes reaches the finish in about two minutes", () =
     (tracks: Road[]) => tracks[tracks.length - 1]!,
   ];
   for (let seed = 1; seed <= 20; seed++) {
-    const level = createLevel(seed);
+    // The route itself; the autopilot cannot dodge animals or hold a turbo.
+    const level = createLevel(seed, NO_FEATURES);
     for (const pick of choices) {
       const { ride, air, off, onTrack } = finish(level, pick);
       assert(ride.finished, `Seed ${seed} stuck at ${ride.p}`);
@@ -207,7 +227,7 @@ Deno.test("every choice of routes reaches the finish in about two minutes", () =
 Deno.test("tracks are faster than gravel when ridden cleanly", () => {
   let saved = 0;
   for (let seed = 1; seed <= 10; seed++) {
-    const level = { ...createLevel(seed), obstacles: [] };
+    const level = { ...createLevel(seed, NO_FEATURES), obstacles: [] };
     const gravel = finish(level).ride.time;
     const track = finish(level, (tracks) => tracks[0]!).ride.time;
     saved += gravel - track;
@@ -333,7 +353,10 @@ Deno.test("a flawless ride through every track beats one on the gravel beside it
   const failures: string[] = [];
   for (let seed = 1; seed <= 40; seed++) {
     // Without rocks, which a flawless rider never hits.
-    const level: Level = { ...createLevel(seed), obstacles: [] };
+    const level: Level = {
+      ...createLevel(seed, NO_FEATURES),
+      obstacles: [],
+    };
     const gravel = level.roads[0]!;
     const tracks = level.roads.slice(1);
     let ride = startRide(level);
@@ -517,7 +540,7 @@ Deno.test("the camera moves to the side of the turn, gently, and back behind", (
 
 Deno.test("long turns swing the camera fully, many times per run", () => {
   for (let seed = 1; seed <= 5; seed++) {
-    const level = { ...createLevel(seed), obstacles: [] };
+    const level = { ...createLevel(seed, NO_FEATURES), obstacles: [] };
     let ride = startRide(level);
     let swings = 0;
     let armed = true;
@@ -640,4 +663,328 @@ Deno.test("fps counter reports 60 at 60 Hz", () => {
     value = fps(i * 1000 / 60);
   }
   assert(value === 60, `Got ${value}`);
+});
+
+Deno.test("features add content without changing the rest of the level", () => {
+  const all = createLevel(3, ALL_FEATURES), none = createLevel(3, NO_FEATURES);
+  assert(none.patches.length === 0 && none.runners.length === 0);
+  const kinds = new Set(all.runners.map((r) => r.kind));
+  for (
+    const kind of ["rabbit", "owl", "bear", "moose", "fan", "dog"] as const
+  ) {
+    assert(kinds.has(kind), `No ${kind}`);
+  }
+  assert(all.patches.some((p) => p.kind === "water"));
+  assert(all.patches.some((p) => p.kind === "mud"));
+  assert(JSON.stringify(all.props) === JSON.stringify(none.props));
+  assert(all.roads[0]!.xAt(1500) === none.roads[0]!.xAt(1500));
+  const onlyFans = createLevel(3, { ...NO_FEATURES, fans: true });
+  assert(onlyFans.runners.every((r) => r.kind === "fan"));
+  assert(
+    JSON.stringify(onlyFans.runners) ===
+      JSON.stringify(all.runners.filter((r) => r.kind === "fan")),
+  );
+});
+
+Deno.test("water and mud always leave room to pass", () => {
+  for (let seed = 1; seed <= 30; seed++) {
+    const level = createLevel(seed);
+    const half = level.roads[0]!.halfWidth;
+    for (const patch of level.patches) {
+      const left = patch.lateral - patch.halfWidth + half;
+      const right = half - (patch.lateral + patch.halfWidth);
+      assert(
+        Math.max(left, right) > 1.8,
+        `Seed ${seed}: blocked at ${patch.p}`,
+      );
+    }
+  }
+});
+
+/** A level with nothing but one patch or runner where the rider will be. */
+function trap(add: "water" | "mud" | Runner["kind"]): Level {
+  const plain = { ...createLevel(1, NO_FEATURES), obstacles: [] };
+  const passed = run(startRide(plain), plain, { ...IDLE, hard: true }, 6);
+  const gravel = plain.roads[0]!;
+  const p = passed.p - 20;
+  // Where the rider crosses p, measured on a clean run.
+  let ride = startRide(plain);
+  while (ride.p < p) ride = advance(ride, { ...IDLE, hard: true }, plain, DT);
+  if (add === "water" || add === "mud") {
+    const lateral = (ride.x - gravel.xAt(p)) * Math.cos(gravel.headingAt(p));
+    return {
+      ...plain,
+      patches: [{ kind: add, p, lateral, halfLength: 6, halfWidth: 1.5 }],
+    };
+  }
+  return {
+    ...plain,
+    runners: [{
+      kind: add,
+      p,
+      from: ride.x - 5,
+      to: ride.x + 5,
+      back: false,
+      circle: 0,
+      height: add === "owl" ? 1.3 : 0,
+      radius: 0.9,
+      start: p - 15,
+      span: 30,
+      variant: 0.5,
+    }],
+  };
+}
+
+Deno.test("mud slows the bike and water only splashes", () => {
+  const speedAfter = (level: Level) => {
+    let ride = startRide(level), wet = false, muddy = false;
+    for (let t = 0; t < 6; t += DT) {
+      ride = advance(ride, { ...IDLE, hard: true }, level, DT);
+      wet ||= ride.water;
+      muddy ||= ride.mud;
+    }
+    return { speed: ride.speed, wet, muddy };
+  };
+  const plain = speedAfter({ ...createLevel(1, NO_FEATURES), obstacles: [] });
+  const water = speedAfter(trap("water"));
+  const mud = speedAfter(trap("mud"));
+  assert(water.wet && mud.muddy && !plain.wet && !plain.muddy);
+  assert(Math.abs(water.speed - plain.speed) < 0.01, "Water slowed the bike");
+  assert(mud.speed < plain.speed * 0.9, "Mud did not slow the bike");
+});
+
+Deno.test("a runner hit once slows the bike, then gets out of the way", () => {
+  for (const kind of ["bear", "fan"] as const) {
+    const level = trap(kind);
+    const plain = { ...level, runners: [] };
+    let ride = startRide(level), clean = startRide(plain);
+    for (let t = 0; t < 6; t += DT) {
+      ride = advance(ride, { ...IDLE, hard: true }, level, DT);
+      clean = advance(clean, { ...IDLE, hard: true }, plain, DT);
+    }
+    assert(
+      ride.struck.length === 1,
+      `${kind}: hit ${ride.struck.length} times`,
+    );
+    if (kind === "fan") {
+      assert(ride.speed > clean.speed + 1, "The BlueCow gave no turbo");
+      assert(ride.turbo > 0 && ride.turbo < TURBO_SECONDS);
+    } else assert(ride.speed < clean.speed - 1, `${kind}: not slowed`);
+    const runner = level.runners[0]!;
+    const struck = ride.struck[0]!;
+    const out = { x: 0, y: 0, p: 0, heading: 0, tumble: 0 };
+    const at = (time: number) => ({
+      ...placeRunner(out, level, runner, ride.p, struck, time),
+    });
+    const now = at(struck.time), later = at(struck.time + 0.8);
+    const moved = Math.hypot(later.x - now.x, later.p - now.p, later.y - now.y);
+    assert(moved > 4, `${kind}: stayed in the way`);
+    if (kind === "fan") assert(later.y > now.y + 3, "The fan did not fly");
+  }
+});
+
+Deno.test("riding beside a runner never hits it", () => {
+  const level = trap("moose");
+  const runner = level.runners[0]!;
+  const dodge = { ...runner, from: runner.from - 4, to: runner.to - 4 };
+  let ride = startRide({ ...level, runners: [dodge] });
+  for (let t = 0; t < 6; t += DT) {
+    ride = advance(ride, { ...IDLE, hard: true }, {
+      ...level,
+      runners: [dodge],
+    }, DT);
+  }
+  assert(ride.struck.length === 0);
+});
+
+Deno.test("some animals change their minds and turn back", () => {
+  let turning = 0, animals = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    for (const runner of createLevel(seed).runners) {
+      if (runner.kind === "fan") continue;
+      animals++;
+      if (!runner.back) continue;
+      turning++;
+      const out = { x: 0, y: 0, p: 0, heading: 0, tumble: 0 };
+      const at = (t: number) => {
+        const riderP = runner.start + t * runner.span;
+        return {
+          ...placeRunner(out, createLevel(seed), runner, riderP, undefined, 0),
+        };
+      };
+      const start = at(0), turn = at(0.5), end = at(1);
+      assert(Math.abs(end.x - start.x) < 1e-6, "Did not go back");
+      assert(Math.abs(turn.x - start.x) > 3, "Never came out");
+      assert(Math.sign(at(0.25).heading) !== Math.sign(at(0.75).heading));
+    }
+  }
+  assert(turning > animals * 0.2 && turning < animals * 0.5);
+});
+
+Deno.test("BlueCow raises the top speed for ten seconds", () => {
+  const level = { ...createLevel(1, NO_FEATURES), obstacles: [] };
+  const ride = (from: Ride, seconds: number) => {
+    for (let t = 0; t < seconds; t += DT) {
+      from = advance(from, autopilot(from, level), level, DT);
+    }
+    return from;
+  };
+  const going = ride(startRide(level), 8);
+  const plain = ride(going, 4);
+  const boosted = ride({ ...going, turbo: TURBO_SECONDS }, 4);
+  assert(!plain.offRoad && !boosted.offRoad);
+  assert(boosted.speed > plain.speed * 1.15, "No higher top speed");
+  assert(Math.abs(boosted.turbo - (TURBO_SECONDS - 4)) < 0.05);
+  assert(ride(boosted, 7).turbo === 0, "The turbo never ran out");
+});
+
+Deno.test("hitting an animal, a rock or mud spills the BlueCow", () => {
+  const bear = trap("bear");
+  const rock: Level = {
+    ...bear,
+    runners: [],
+    obstacles: [{
+      x: bear.runners[0]!.from + 5,
+      p: bear.runners[0]!.p,
+      radius: 0.4,
+    }],
+  };
+  for (const level of [bear, rock, trap("mud")]) {
+    let ride = startRide(level), spilled = false;
+    for (let t = 0; t < 6; t += DT) {
+      // Topped up until the first spill, so that only a hit can empty it.
+      spilled ||= ride.hits + ride.struck.length > 0 || ride.mud;
+      const before = spilled ? ride : { ...ride, turbo: TURBO_SECONDS };
+      ride = advance(before, { ...IDLE, hard: true }, level, DT);
+    }
+    assert(spilled, "Nothing was hit");
+    assert(ride.turbo === 0, "The turbo survived");
+  }
+});
+
+Deno.test("turbo speed lines burst for a couple of seconds only", () => {
+  const level = { ...createLevel(1, NO_FEATURES), obstacles: [] };
+  const framer = createFramer(level);
+  const extra = (frame: FrameState) =>
+    // The second half of the speed lines, just before the runners.
+    frame.poses.slice(-RUNNER_COUNT - STREAK_COUNT / 2, -RUNNER_COUNT)
+      .filter((pose) => pose.scale > 0).length;
+  let ride = run(startRide(level), level, { ...IDLE, hard: true }, 6);
+  ride = { ...ride, turbo: TURBO_SECONDS };
+  let early = 0, late = 0;
+  for (let t = 0; t < 4; t += DT) {
+    ride = advance(ride, autopilot(ride, level), level, DT);
+    const shown = extra(framer(ride, t));
+    if (t > 0.5 && t < 1.5) early = Math.max(early, shown);
+    if (t > 3.5) late = Math.max(late, shown);
+  }
+  assert(ride.turbo > 5, "The turbo itself should still be on");
+  assert(early > 10 && late === 0, `${early} lines early, ${late} late`);
+});
+
+Deno.test("loose dogs run circles on the road and run home when hit", () => {
+  const level = createLevel(1, { ...NO_FEATURES, dogs: true });
+  const dogs = level.runners;
+  assert(dogs.length >= 4 && dogs.every((d) => d.kind === "dog"));
+  const sizes = [1, 2, 3, 4, 5].flatMap((seed) =>
+    createLevel(seed, { ...NO_FEATURES, dogs: true }).runners.map((d) =>
+      d.radius
+    )
+  );
+  assert(Math.max(...sizes) - Math.min(...sizes) > 0.1, "All one size");
+  const gravel = level.roads[0]!;
+  const out = { x: 0, y: 0, p: 0, heading: 0, tumble: 0 };
+  for (const dog of dogs) {
+    const riderP = dog.start + dog.span; // fully out
+    let onRoad = false;
+    for (let time = 0; time < 6; time += 0.1) {
+      placeRunner(out, level, dog, riderP, undefined, time);
+      const fromCenter = Math.hypot(out.x - dog.to, out.p - dog.p);
+      assert(Math.abs(fromCenter - dog.circle) < 1e-6, "Off its circle");
+      const lateral = (out.x - gravel.xAt(out.p)) *
+        Math.cos(gravel.headingAt(out.p));
+      onRoad ||= Math.abs(lateral) < gravel.halfWidth;
+    }
+    assert(onRoad, "Never on the road");
+    // Home again soon after a hit.
+    const struck = { index: 0, time: 3, p: riderP, speed: 20, course: 0 };
+    placeRunner(out, level, dog, riderP, struck, 3 + 4);
+    assert(Math.hypot(out.x - dog.from, out.p - dog.p) < 1e-6, "Not home");
+  }
+});
+
+Deno.test("a dog leaves room to pass: it is never everywhere at once", () => {
+  const level = createLevel(1, { ...NO_FEATURES, dogs: true });
+  const gravel = level.roads[0]!;
+  const out = { x: 0, y: 0, p: 0, heading: 0, tumble: 0 };
+  for (const dog of level.runners) {
+    // Across the road at the dog's p, some lane is clear at every moment.
+    for (let time = 0; time < 4; time += 0.25) {
+      placeRunner(out, level, dog, dog.start + dog.span, undefined, time);
+      const lateral = (out.x - gravel.xAt(out.p)) *
+        Math.cos(gravel.headingAt(out.p));
+      const clear = Math.max(
+        lateral - dog.radius + gravel.halfWidth,
+        gravel.halfWidth - lateral - dog.radius,
+      );
+      assert(clear > 2, "No room to pass");
+    }
+  }
+});
+
+Deno.test("hitting a loose dog slows the bike and sends it home", () => {
+  const level = trap("dog");
+  const runner = level.runners[0]!;
+  // A tight circle right where the rider passes, out well before.
+  const dog = {
+    ...runner,
+    to: (runner.from + runner.to) / 2,
+    circle: 0.3,
+    start: runner.p - 60,
+    span: 10,
+  };
+  const withDog = { ...level, runners: [dog] };
+  const plain = { ...level, runners: [] };
+  let ride = startRide(withDog), clean = startRide(plain);
+  for (let t = 0; t < 6; t += DT) {
+    ride = advance(ride, { ...IDLE, hard: true }, withDog, DT);
+    clean = advance(clean, { ...IDLE, hard: true }, plain, DT);
+  }
+  assert(ride.struck.length === 1, "The dog was not hit");
+  assert(ride.speed < clean.speed - 1, "Not slowed");
+  const out = { x: 0, y: 0, p: 0, heading: 0, tumble: 0 };
+  placeRunner(out, withDog, dog, ride.p, ride.struck[0], ride.time);
+  assert(Math.hypot(out.x - dog.from, out.p - dog.p) < 1e-6, "Not home");
+});
+
+Deno.test("rabbits hop, owls swoop and fans face the rider", () => {
+  const level = createLevel(1);
+  const out = { x: 0, y: 0, p: 0, heading: 0, tumble: 0 };
+  const heights = (runner: Runner) => {
+    const list: number[] = [];
+    for (let t = 0; t <= 1; t += 0.01) {
+      placeRunner(
+        out,
+        level,
+        runner,
+        runner.start + t * runner.span,
+        undefined,
+        0,
+      );
+      list.push(out.y - level.groundAt(out.x, out.p) - runner.height);
+    }
+    return list;
+  };
+  const rabbit = level.runners.find((r) => r.kind === "rabbit")!;
+  const hop = heights(rabbit);
+  assert(Math.max(...hop) > 0.3, "No hops");
+  assert(hop.filter((h) => h < 0.01).length > 10, "Never lands");
+  const owl = level.runners.find((r) => r.kind === "owl" && !r.back)!;
+  const swoop = heights(owl);
+  assert(swoop[0]! > 6 && swoop.at(-1)! > 6, "Not from the treetops");
+  assert(Math.min(...swoop) < 0.5, "Never comes down");
+  const fan = level.runners.find((r) => r.kind === "fan")!;
+  placeRunner(out, level, fan, fan.start + fan.span / 2, undefined, 0);
+  const facing = out.heading - level.roads[0]!.headingAt(fan.p);
+  assert(Math.abs(Math.cos(facing) + 1) < 1e-6, "Not facing the rider");
 });

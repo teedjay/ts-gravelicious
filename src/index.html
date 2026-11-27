@@ -53,6 +53,213 @@
       width: 100%;
       text-align: center;
     }
+    #menu {
+      position: fixed;
+      top: 40px;
+      right: 12px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.82);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+      font-size: 15px;
+    }
+    #menu b {
+      display: block;
+      margin-bottom: 6px;
+    }
+    #menu label {
+      display: block;
+      padding: 2px 0;
+      cursor: pointer;
+    }
+    .bubble {
+      position: fixed;
+      left: 0;
+      top: 0;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .bubble span {
+      position: absolute;
+      translate: -50% -100%;
+      padding: 8px 14px;
+      border: 3px solid #12202b;
+      border-radius: 22px;
+      background: #fff;
+      font: 900 24px "Comic Sans MS", "Chalkboard SE", system-ui, sans-serif;
+      color: #d0202a;
+      animation: speak 1.9s ease-out forwards;
+    }
+    .bubble.bark span {
+      padding: 3px 9px;
+      border-width: 2px;
+      border-radius: 14px;
+      font-size: 15px;
+      color: #6a3b12;
+      animation-duration: 0.9s;
+    }
+    .bubble.bark span::after {
+      bottom: -10px;
+      border-width: 5px;
+      border-top-width: 7px;
+    }
+    .bubble .joy {
+      color: #1238c8;
+    }
+    .bubble span::after {
+      content: "";
+      position: absolute;
+      left: 42%;
+      bottom: -13px;
+      border: 7px solid transparent;
+      border-top: 9px solid #12202b;
+    }
+    @keyframes speak {
+      0% {
+        scale: 0.2;
+        opacity: 0;
+      }
+      10% {
+        scale: 1.25;
+        opacity: 1;
+      }
+      18% {
+        scale: 1;
+      }
+      62% {
+        scale: 1.05;
+        opacity: 1;
+      }
+      70% {
+        scale: 1.35;
+        opacity: 0;
+      }
+      100% {
+        opacity: 0;
+      }
+    }
+    /* When the bubble pops, puffs of smoke burst out and drift away. */
+    .smoke {
+      position: absolute;
+      width: 46px;
+      height: 46px;
+      translate: -50% -50%;
+      border-radius: 50%;
+      background: radial-gradient(circle at 40% 35%, #fff, #d4d8de 60%, #b8bec8);
+      opacity: 0;
+      animation: smoke 0.9s ease-out forwards;
+    }
+    @keyframes smoke {
+      0% {
+        opacity: 0.95;
+        transform: translate(0, 0) scale(0.4);
+        filter: blur(0);
+      }
+      40% {
+        opacity: 0.85;
+      }
+      100% {
+        opacity: 0;
+        transform: translate(var(--dx), var(--dy)) scale(1.9);
+        filter: blur(6px);
+      }
+    }
+    .can {
+      position: fixed;
+      width: 64px;
+      height: 124px;
+      border-radius: 12px 12px 9px 9px;
+      border-top: 9px solid #d8dde6;
+      background: #1238c8;
+      box-shadow: inset -11px 0 0 rgba(0, 0, 0, 0.2), 0 3px 12px rgba(0, 0, 0,
+        0.35);
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .can b {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      translate: -50% -50%;
+      rotate: -90deg;
+      font: 900 22px system-ui, sans-serif;
+      letter-spacing: 1px;
+      color: #fff;
+      white-space: nowrap;
+    }
+    .can b i {
+      font-style: normal;
+      color: #ffd21a;
+    }
+    /* How much BlueCow is left: the turbo time. */
+    .can .fill {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: linear-gradient(#5fc8ff, #2e8ff0);
+      opacity: 0.55;
+    }
+    #turbo {
+      top: 40px;
+      left: 20px;
+      animation: fizz 0.35s ease-in-out infinite alternate;
+    }
+    @keyframes fizz {
+      from {
+        rotate: -6deg;
+      }
+      to {
+        rotate: 6deg;
+      }
+    }
+    .drop {
+      position: fixed;
+      pointer-events: none;
+      border-radius: 52% 48% 46% 54% / 58% 54% 46% 42%;
+      background: radial-gradient(
+        ellipse at 38% 32%,
+        rgba(255, 255, 255, 0.8) 0 5%,
+        rgba(190, 225, 255, 0.12) 20%,
+        rgba(120, 175, 235, 0.22) 55%,
+        rgba(220, 240, 255, 0.45) 66%,
+        transparent 70%
+      );
+      backdrop-filter: blur(4px) saturate(1.3);
+      animation: drip 1.8s ease-in forwards;
+    }
+    @keyframes drip {
+      0% {
+        opacity: 0;
+        scale: 0.3;
+      }
+      6% {
+        opacity: 1;
+        scale: 1;
+      }
+      60% {
+        opacity: 0.9;
+      }
+      100% {
+        opacity: 0;
+        scale: 1.1 1.4;
+        transform: translateY(80px);
+      }
+    }
+    /* Turbo: a pulsing blue glow around the edges of the screen. */
+    body.turbo::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      box-shadow: inset 0 0 140px 40px rgba(40, 130, 255, 0.5);
+      animation: glow 0.18s ease-in-out infinite alternate;
+    }
+    @keyframes glow {
+      to {
+        box-shadow: inset 0 0 90px 20px rgba(120, 200, 255, 0.35);
+      }
+    }
     #error {
       position: fixed;
       inset: 0;
@@ -68,6 +275,10 @@
     <div id="fps"></div>
     <div id="hud"></div>
     <div id="style"></div>
+    <div id="menu" hidden><b>Features</b></div>
+    <div id="turbo" class="can" hidden>
+      <div class="fill"></div><b>Blue<i>Cow</i></b>
+    </div>
     <div id="hint" hidden>
       W pedal hard &middot; S pedal easy &middot; A/D steer &middot; B brake
       &middot; Space jump &middot; M music &middot; R restart

@@ -1,4 +1,5 @@
 import { createBuilder, type Vec3 } from "../src/art/builder.ts";
+import { createRunner } from "../src/art/runners.ts";
 import {
   createBike,
   createBody,
@@ -82,6 +83,10 @@ Deno.test("meshes are finite, and the terrain faces up", () => {
       ...createBody(),
       createWheel(),
       ...STYLES.flatMap((_, style) => createDust(style)),
+      ...createLevel(1).runners.slice(0, 12).map((r) => createRunner(r, 0)),
+      ...(["rabbit", "owl", "bear", "moose", "fan"] as const).map((kind) =>
+        createRunner({ ...createLevel(1).runners[0]!, kind }, 2)
+      ),
       createStreak(),
       ...STYLES.map((_, style) => createWorld(createLevel(1), style)),
     ]

@@ -8,21 +8,37 @@ import {
   createStreak,
   createWheel,
 } from "./art/bike.ts";
+import { createRunner } from "./art/runners.ts";
 import { createWorld, STYLES } from "./art/world.ts";
 import { createAudioBus } from "./audio/bus.ts";
 import { startMusic } from "./audio/music.ts";
-import { playHit, playJump, playLand } from "./audio/sfx.ts";
 import {
+  playCall,
+  playHit,
+  playJump,
+  playLand,
+  playSplash,
+  playSquelch,
+  playStruck,
+} from "./audio/sfx.ts";
+import {
+  ALL_FEATURES,
   type AudioBus,
   BODY_PARTS,
   DUST_COUNT,
+  DUSTS,
+  type Features,
+  type FrameState,
+  type Level,
   type Mesh,
+  RUNNER_COUNT,
   STREAK_COUNT,
 } from "./contracts.ts";
 import { createFpsCounter } from "./game/fps.ts";
 import { createFramer } from "./game/frame.ts";
+import { progressOf } from "./game/runners.ts";
 import { createLevel } from "./game/level.ts";
-import { advance, type Ride, startRide } from "./game/ride.ts";
+import { advance, type Ride, startRide, TURBO_SECONDS } from "./game/ride.ts";
 import { createRenderer } from "./gpu/renderer.ts";
 
 const SEED = 1;
@@ -34,6 +50,9 @@ const fpsLabel = document.getElementById("fps")!;
 const hud = document.getElementById("hud")!;
 const styleLabel = document.getElementById("style")!;
 const errorBox = document.getElementById("error")!;
+const menu = document.getElementById("menu")!;
+const turboCan = document.getElementById("turbo")!;
+const turboFill = turboCan.querySelector<HTMLElement>(".fill")!;
 
 let failed = false;
 let audio: AudioBus | undefined;
@@ -48,6 +67,7 @@ function fail(message: string): void {
     fpsLabel.hidden =
     hud.hidden =
     styleLabel.hidden =
+    menu.hidden =
       true;
   audio?.context.close();
 }
@@ -84,6 +104,10 @@ function playEvents(before: Ride, after: Ride): void {
   if (!audio) return;
   try {
     if (after.hits > before.hits) playHit(audio);
+    if (after.water && !before.water) {
+      playSplash(audio, Math.min(1, after.speed / 25));
+    }
+    if (after.mud && !before.mud) playSquelch(audio);
     if (after.jumps > before.jumps) playJump(audio);
     if (after.landings > before.landings) playLand(audio, after.impact);
   } catch (error) {
@@ -114,20 +138,91 @@ function hudText({ time, speed, p, finished }: Ride, length: number): string {
   return `${time.toFixed(1)} s   ${Math.round(speed * 3.6)} km/h   ${percent}%`;
 }
 
-/** Gravel dust, then dirt dust, in the colors of a scenery style. */
+/** Every kind of dust in DUSTS, in the colors of a scenery style. */
 function dustMeshes(style: number): Mesh[] {
-  const [gravel, dirt] = createDust(style);
-  return [
-    ...Array<Mesh>(DUST_COUNT).fill(gravel),
-    ...Array<Mesh>(DUST_COUNT).fill(dirt),
-  ];
+  return createDust(style).flatMap((mesh) =>
+    Array<Mesh>(DUST_COUNT).fill(mesh)
+  );
+}
+
+function runnerMeshes(level: Level, style: number): Mesh[] {
+  return Array.from(
+    { length: RUNNER_COUNT },
+    (_, i) => createRunner(level.runners[i], style),
+  );
 }
 
 // After the world, shadow, bike, crank, wheels and body.
 const FIRST_DUST = 6 + BODY_PARTS.length;
+const FIRST_RUNNER = FIRST_DUST + DUSTS.length * DUST_COUNT + STREAK_COUNT;
+
+// Features for difficulty levels; for now a menu before the start.
+const features: { -readonly [K in keyof Features]: boolean } = {
+  ...ALL_FEATURES,
+};
+const FEATURE_LABELS: readonly (readonly [keyof Features, string])[] = [
+  ["animals", "Forest animals"],
+  ["water", "Water"],
+  ["mud", "Mud"],
+  ["fans", "Crazy fans"],
+  ["dogs", "Loose dogs"],
+];
+const BARKS = ["Woof!", "Wuff!", "Arf!", "Yip!", "Bark!", "Woof woof!", "Grr!"];
+const BARK_MS = 900;
+const HEARING = 80; // meters
+const CALL_AT = 0.2; // of a runner's progress, when it calls out
+const RABBIT_HOP = 0.9; // meters, as in the game
+const BARKS_PER_SECOND = 0.7; // per loose dog nearby
+
+// What a runner shouts when hit; cartoon swearing.
+const SHOUTS = [
+  "Ouch!",
+  "Ahhhrgh!",
+  "#@$%&!",
+  "Yikes!",
+  "Grrr!",
+  "&%#@!!",
+  "Oof!",
+  "Rats!",
+  "*!@#?!",
+  "Watch it!",
+  "Argh!",
+  "Hey!!",
+];
+// What the rider shouts on grabbing a BlueCow.
+const CHEERS = [
+  "Bubbelicious!",
+  "Moo-velous!",
+  "Turbo time!",
+  "Cowabunga!",
+  "Fizz-tastic!",
+  "Yeehaaw!",
+  "Blue power!",
+  "Holy cow!",
+];
+const BUBBLE_MS = 1900;
+const POP_MS = 1180; // when a bubble bursts into smoke
+const CAN_FLIGHT_MS = 900;
+const DROP_MS = 1800;
+
+/** Water drops on the lens that run down and fade. */
+function splashScreen(): void {
+  for (let i = 0; i < 14; i++) {
+    const drop = document.createElement("div");
+    drop.className = "drop";
+    const size = 40 + Math.random() * 140;
+    drop.style.width = drop.style.height = `${size}px`;
+    drop.style.left = `${Math.random() * 100}%`;
+    drop.style.top = `${15 + Math.random() * 75}%`;
+    drop.style.translate = "-50% -50%";
+    drop.style.animationDelay = `${Math.random() * 120}ms`;
+    document.body.append(drop);
+    setTimeout(() => drop.remove(), DROP_MS + 200);
+  }
+}
 
 async function start(): Promise<void> {
-  const level = createLevel(SEED);
+  let level = createLevel(SEED, features);
   let style = 0;
   const wheel = createWheel();
   // The order is defined by FrameState.poses.
@@ -141,13 +236,200 @@ async function start(): Promise<void> {
     ...createBody(),
     ...dustMeshes(style),
     ...Array<Mesh>(STREAK_COUNT).fill(createStreak()),
+    ...runnerMeshes(level, style),
   ], fail);
-  const frameOf = createFramer(level);
+  let frameOf = createFramer(level);
   const fps = createFpsCounter();
   styleLabel.textContent = STYLES[style]!;
   let ride = startRide(level);
   let previous: number | undefined;
   let nextHud = 0;
+  // Bubbles over the rider, or over a barking dog (its runner index).
+  const bubbles: {
+    element: HTMLElement;
+    born: number;
+    life: number;
+    dog?: number;
+  }[] = [];
+  let canLands = 0; // when the flying can reaches the corner
+
+  function setRunnerMeshes(): void {
+    runnerMeshes(level, style).forEach((mesh, i) =>
+      renderer.setMesh(FIRST_RUNNER + i, mesh)
+    );
+  }
+
+  /** A new level with the chosen features; the ride starts over. */
+  function rebuild(): void {
+    level = createLevel(SEED, features);
+    frameOf = createFramer(level);
+    ride = startRide(level);
+    renderer.setMesh(0, createWorld(level, style));
+    setRunnerMeshes();
+  }
+
+  for (const [key, label] of FEATURE_LABELS) {
+    const row = document.createElement("label");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = features[key];
+    box.addEventListener("change", () => {
+      features[key] = box.checked;
+      box.blur(); // the keys belong to the game
+      rebuild();
+    });
+    row.append(box, ` ${label}`);
+    menu.append(row);
+  }
+
+  /** The rider swears in a bubble that pops into smoke. */
+  function shout(index: number, now: number, joy: boolean): void {
+    const element = document.createElement("div");
+    element.className = "bubble";
+    const text = document.createElement("span");
+    const lines = joy ? CHEERS : SHOUTS;
+    text.textContent = lines[(index * 7 + bubbles.length) % lines.length]!;
+    if (joy) text.className = "joy";
+    element.append(text);
+    document.body.append(element);
+    bubbles.push({ element, born: now, life: BUBBLE_MS });
+    setTimeout(() => {
+      for (let i = 0; i < 8; i++) {
+        const puff = document.createElement("div");
+        puff.className = "smoke";
+        const angle = i / 8 * 2 * Math.PI + Math.random() * 0.6;
+        const reach = 40 + Math.random() * 40;
+        puff.style.left = `${Math.cos(angle) * 30}px`;
+        puff.style.top = `${-30 + Math.sin(angle) * 14}px`;
+        puff.style.setProperty("--dx", `${Math.cos(angle) * reach}px`);
+        puff.style.setProperty("--dy", `${Math.sin(angle) * reach - 30}px`);
+        element.append(puff);
+      }
+    }, POP_MS);
+  }
+
+  let lastState: FrameState | undefined;
+
+  /** Where a runner is heard: left or right (-1..1), and how loud (0..1). */
+  function heard(
+    state: FrameState | undefined,
+    index: number,
+  ): [number, number] {
+    const pose = state?.poses[FIRST_RUNNER + index];
+    const rider = state?.poses[2];
+    if (!pose || !rider) return [0, 0];
+    const at = renderer.project(pose.x, pose.y, pose.z);
+    const pan = at ? at[0] / innerWidth * 2 - 1 : 0;
+    const distance = Math.hypot(pose.x - rider.x, pose.z - rider.z);
+    return [pan, Math.max(0, 1 - distance / HEARING)];
+  }
+
+  /** Creatures call as they come out, rabbits thump, and hits sound off. */
+  function sounds(state: FrameState, before: Ride): void {
+    lastState = state;
+    if (!audio) return;
+    try {
+      level.runners.forEach((runner, index) => {
+        if (Math.abs(runner.p - ride.p) > HEARING) return;
+        const was = progressOf(runner, before.p);
+        const is = progressOf(runner, ride.p);
+        const [pan, gain] = heard(state, index);
+        if (runner.kind === "rabbit") {
+          const hops = (t: number) =>
+            Math.floor(t * Math.abs(runner.to - runner.from) / RABBIT_HOP);
+          if (hops(is) > hops(was) && gain > 0) {
+            playCall(audio!, "rabbit", pan, gain);
+          }
+        } else if (runner.kind !== "dog" && was < CALL_AT && is >= CALL_AT) {
+          playCall(audio!, runner.kind, pan, gain);
+        }
+      });
+      for (const struck of ride.struck.slice(before.struck.length)) {
+        const runner = level.runners[struck.index];
+        if (!runner) continue;
+        playStruck(
+          audio,
+          runner.kind,
+          heard(state, struck.index)[0],
+          runner.variant,
+        );
+      }
+    } catch (error) {
+      console.warn("Audio unavailable:", error);
+    }
+  }
+
+  /** Loose dogs near the rider bark now and then, in small bubbles. */
+  function bark(dt: number, now: number): void {
+    level.runners.forEach((runner, index) => {
+      if (runner.kind !== "dog" || Math.abs(runner.p - ride.p) > 60) return;
+      if (progressOf(runner, ride.p) < 0.3) return; // still with its family
+      if (ride.struck.some((s) => s.index === index)) return; // ran home
+      if (Math.random() > BARKS_PER_SECOND * dt) return;
+      const element = document.createElement("div");
+      element.className = "bubble bark";
+      const text = document.createElement("span");
+      text.textContent = BARKS[Math.floor(Math.random() * BARKS.length)]!;
+      element.append(text);
+      document.body.append(element);
+      bubbles.push({ element, born: now, life: BARK_MS, dog: index });
+      const [pan, gain] = heard(lastState, index);
+      try {
+        if (audio && gain > 0) {
+          playCall(audio, "dog", pan, gain, runner.variant);
+        }
+      } catch (error) {
+        console.warn("Audio unavailable:", error);
+      }
+    });
+  }
+
+  /** Bubbles float above the rider or their dog until they are gone. */
+  function moveBubbles(state: FrameState, now: number): void {
+    const rider = state.poses[2]!; // the bike
+    for (let i = bubbles.length - 1; i >= 0; i--) {
+      const bubble = bubbles[i]!;
+      const over = bubble.dog === undefined
+        ? rider
+        : state.poses[FIRST_RUNNER + bubble.dog]!;
+      const lift = bubble.dog === undefined ? 2.5 : 1.3;
+      const at = renderer.project(over.x, over.y + lift, over.z);
+      if (now - bubble.born > bubble.life || !at) {
+        bubble.element.remove();
+        bubbles.splice(i, 1);
+        continue;
+      }
+      bubble.element.style.translate = `${at[0]}px ${at[1]}px`;
+    }
+  }
+
+  /** A fan's BlueCow spins up into the corner, where it drains with the turbo. */
+  function flyCan(state: FrameState, index: number, now: number): void {
+    const pose = state.poses[FIRST_RUNNER + index];
+    const from = pose && renderer.project(pose.x, pose.y + 2, pose.z);
+    const can = turboCan.cloneNode(true);
+    if (!(can instanceof HTMLElement) || !from) return;
+    can.removeAttribute("id");
+    can.hidden = false;
+    can.style.left = can.style.top = "0";
+    document.body.append(can);
+    const to = [20, 40]; // where #turbo sits
+    can.animate([
+      {
+        transform: `translate(${from[0]}px, ${from[1]}px) rotate(0) scale(0.5)`,
+      },
+      {
+        transform: `translate(${(from[0] + to[0]!) / 2}px, ${
+          Math.min(from[1], to[1]!) - 120
+        }px) rotate(540deg) scale(1.6)`,
+      },
+      {
+        transform: `translate(${to[0]}px, ${to[1]}px) rotate(1080deg) scale(1)`,
+      },
+    ], { duration: CAN_FLIGHT_MS, easing: "ease-in-out" }).onfinish = () =>
+      can.remove();
+    canLands = now + CAN_FLIGHT_MS;
+  }
 
   function frame(now: number): void {
     if (failed) return;
@@ -156,11 +438,24 @@ async function start(): Promise<void> {
     const before = ride;
     ride = advance(ride, input, level, Math.min(dt, 0.1));
     playEvents(before, ride);
-    renderer.render(frameOf(ride, now / 1000));
+    if (ride.water && !before.water) splashScreen();
+    const state = frameOf(ride, now / 1000);
+    renderer.render(state);
+    sounds(state, before);
+    for (const struck of ride.struck.slice(before.struck.length)) {
+      const fan = level.runners[struck.index]?.kind === "fan";
+      shout(struck.index, now, fan);
+      if (fan) flyCan(state, struck.index, now);
+    }
+    bark(Math.min(dt, 0.1), now);
+    moveBubbles(state, now);
+    turboCan.hidden = ride.turbo <= 0 || now < canLands;
+    document.body.classList.toggle("turbo", ride.turbo > 0);
+    turboFill.style.height = `${ride.turbo / TURBO_SECONDS * 100}%`;
     if (now >= nextHud) {
       nextHud = now + HUD_INTERVAL;
       hud.textContent = hudText(ride, level.length);
-      hint.hidden = ride.started;
+      hint.hidden = menu.hidden = ride.started;
     }
     const value = fps(now);
     if (value !== undefined) fpsLabel.textContent = `${value} FPS`;
@@ -182,6 +477,7 @@ async function start(): Promise<void> {
       dustMeshes(style).forEach((mesh, i) =>
         renderer.setMesh(FIRST_DUST + i, mesh)
       );
+      setRunnerMeshes();
       styleLabel.textContent = STYLES[style]!;
     }
     if (event.code === "KeyR") ride = startRide(level);

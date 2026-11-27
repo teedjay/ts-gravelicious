@@ -62,3 +62,325 @@ function sweep(
   tone.start(now);
   tone.stop(now + seconds);
 }
+
+// Creatures, splashes and mud: synthesized from oscillators, filtered noise
+// and formants (resonances of a voice), with no recorded samples.
+
+/** Who makes a sound; matches Runner.kind. */
+export type Creature = "rabbit" | "owl" | "bear" | "moose" | "fan" | "dog";
+
+let noise: AudioBuffer | undefined;
+
+/** One second of white noise, made once per sample rate. */
+function noiseOf(context: BaseAudioContext): AudioBuffer {
+  if (noise?.sampleRate !== context.sampleRate) {
+    noise = new AudioBuffer({
+      length: context.sampleRate,
+      sampleRate: context.sampleRate,
+    });
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  }
+  return noise;
+}
+
+/** An output placed left or right (-1..1) and as loud as `gain`. */
+function place(
+  { context, sfx }: AudioBus,
+  pan: number,
+  gain: number,
+): GainNode {
+  const level = new GainNode(context, { gain });
+  const panner = new StereoPannerNode(context, {
+    pan: Math.max(-1, Math.min(1, pan)),
+  });
+  level.connect(panner).connect(sfx);
+  return level;
+}
+
+/** An envelope: quick attack, held, then a fall, all into `out`. */
+function envelope(
+  context: BaseAudioContext,
+  out: AudioNode,
+  start: number,
+  attack: number,
+  hold: number,
+  release: number,
+  peak = 1,
+): GainNode {
+  const gain = new GainNode(context, { gain: 0 });
+  gain.gain.setValueAtTime(0, start);
+  gain.gain.linearRampToValueAtTime(peak, start + attack);
+  gain.gain.setValueAtTime(peak, start + attack + hold);
+  gain.gain.exponentialRampToValueAtTime(
+    0.001,
+    start + attack + hold + release,
+  );
+  gain.connect(out);
+  return gain;
+}
+
+function oscillator(
+  context: BaseAudioContext,
+  type: OscillatorType,
+  start: number,
+  seconds: number,
+  pitch: readonly (readonly [number, number])[], // [seconds from start, hz]
+): OscillatorNode {
+  const node = new OscillatorNode(context, { type, frequency: pitch[0]![1] });
+  for (const [at, hz] of pitch) {
+    node.frequency.exponentialRampToValueAtTime(
+      hz,
+      start + Math.max(at, 0.001),
+    );
+  }
+  node.start(start);
+  node.stop(start + seconds + 0.05);
+  return node;
+}
+
+function hiss(
+  context: BaseAudioContext,
+  start: number,
+  seconds: number,
+  type: BiquadFilterType,
+  hz: number,
+  q = 1,
+): BiquadFilterNode {
+  const source = new AudioBufferSourceNode(context, {
+    buffer: noiseOf(context),
+    loop: true,
+  });
+  const filter = new BiquadFilterNode(context, { type, frequency: hz, Q: q });
+  source.connect(filter);
+  source.start(start, Math.random() * 0.5);
+  source.stop(start + seconds + 0.05);
+  return filter;
+}
+
+/** A sawtooth voice through vowel resonances: roars, bellows and oofs. */
+function voice(
+  context: BaseAudioContext,
+  out: AudioNode,
+  start: number,
+  seconds: number,
+  pitch: readonly (readonly [number, number])[],
+  formants: readonly number[],
+  rough = 0,
+): void {
+  const source = oscillator(context, "sawtooth", start, seconds, pitch);
+  if (rough > 0) {
+    // A fast wobble in pitch makes the voice growl.
+    const wobble = new OscillatorNode(context, { frequency: 31 });
+    const depth = new GainNode(context, { gain: pitch[0]![1] * rough });
+    wobble.connect(depth).connect(source.frequency);
+    wobble.start(start);
+    wobble.stop(start + seconds + 0.05);
+  }
+  const shaped = envelope(
+    context,
+    out,
+    start,
+    0.04,
+    seconds * 0.5,
+    seconds * 0.5,
+  );
+  for (const hz of formants) {
+    const formant = new BiquadFilterNode(context, {
+      type: "bandpass",
+      frequency: hz,
+      Q: 6,
+    });
+    source.connect(formant).connect(shaped);
+  }
+}
+
+/** A creature hit by the bike; `size` is 0..1 where it matters (dogs). */
+export function playStruck(
+  bus: AudioBus,
+  kind: Creature,
+  pan: number,
+  size = 0.5,
+): void {
+  const { context } = bus;
+  const now = context.currentTime;
+  const out = place(bus, pan, 1.8); // up front, as loud as hitting a rock
+  if (kind === "rabbit") {
+    // Two short, high squeaks.
+    for (const at of [0, 0.11]) {
+      const squeak = oscillator(context, "sine", now + at, 0.08, [
+        [0, 1900],
+        [0.03, 2700],
+        [0.08, 2100],
+      ]);
+      squeak.connect(envelope(context, out, now + at, 0.005, 0.03, 0.05, 0.5));
+    }
+  } else if (kind === "owl") {
+    // A screech, and wings flapping off.
+    const screech = oscillator(context, "sawtooth", now, 0.45, [
+      [0, 1500],
+      [0.45, 900],
+    ]);
+    const harsh = new BiquadFilterNode(context, {
+      type: "bandpass",
+      frequency: 2600,
+      Q: 2,
+    });
+    screech.connect(harsh).connect(
+      envelope(context, out, now, 0.02, 0.15, 0.28, 0.4),
+    );
+    hiss(context, now, 0.45, "bandpass", 3000, 1.5)
+      .connect(envelope(context, out, now, 0.02, 0.15, 0.28, 0.35));
+    for (let i = 0; i < 6; i++) {
+      const at = now + 0.1 + i * 0.09;
+      hiss(context, at, 0.06, "bandpass", 700, 0.8)
+        .connect(envelope(context, out, at, 0.01, 0.01, 0.05, 0.5));
+    }
+  } else if (kind === "bear") {
+    // A rough, rising and falling roar.
+    voice(context, out, now, 0.9, [[0, 95], [0.3, 140], [0.9, 70]], [
+      380,
+      750,
+      1400,
+    ], 0.12);
+    hiss(context, now, 0.9, "lowpass", 900)
+      .connect(envelope(context, out, now, 0.05, 0.4, 0.45, 0.3));
+  } else if (kind === "moose") {
+    // A long, mournful bellow.
+    voice(
+      context,
+      out,
+      now,
+      1.2,
+      [[0, 150], [0.2, 175], [1.2, 85]],
+      [420, 820],
+      0.03,
+    );
+  } else if (kind === "dog") {
+    // Yelps: high for small dogs, lower for big ones.
+    const base = 1300 - 600 * size;
+    for (const at of [0, 0.16, 0.3]) {
+      const yelp = oscillator(context, "triangle", now + at, 0.12, [
+        [0, base],
+        [0.03, base * 1.5],
+        [0.12, base * 0.8],
+      ]);
+      yelp.connect(envelope(context, out, now + at, 0.005, 0.03, 0.08, 0.45));
+    }
+  } else {
+    // A fan: an oof, the BlueCow popping open, and a turbo whoosh.
+    voice(context, out, now, 0.3, [[0, 190], [0.3, 120]], [650, 1100]);
+    hiss(context, now + 0.12, 0.25, "highpass", 4000)
+      .connect(envelope(context, out, now + 0.12, 0.005, 0.05, 0.2, 0.5));
+    const whoosh = hiss(context, now + 0.15, 1, "bandpass", 300, 3);
+    whoosh.frequency.exponentialRampToValueAtTime(3500, now + 1);
+    whoosh.connect(envelope(context, out, now + 0.15, 0.25, 0.3, 0.45, 0.6));
+  }
+}
+
+/** A creature calling as it comes out, before anything has happened. */
+export function playCall(
+  bus: AudioBus,
+  kind: Creature,
+  pan: number,
+  gain: number,
+  size = 0.5,
+): void {
+  const { context } = bus;
+  const now = context.currentTime;
+  const out = place(bus, pan, gain);
+  if (kind === "owl") {
+    // Hoo, hoo-hoo: soft, low and breathy.
+    for (const [at, length] of [[0, 0.35], [0.5, 0.18], [0.72, 0.4]] as const) {
+      const hoot = oscillator(context, "sine", now + at, length, [
+        [0, 360],
+        [length * 0.3, 400],
+        [length, 330],
+      ]);
+      hoot.connect(
+        envelope(context, out, now + at, 0.06, length * 0.4, length * 0.6, 0.5),
+      );
+      hiss(context, now + at, length, "bandpass", 380, 4)
+        .connect(
+          envelope(
+            context,
+            out,
+            now + at,
+            0.06,
+            length * 0.4,
+            length * 0.6,
+            0.15,
+          ),
+        );
+    }
+  } else if (kind === "bear") {
+    voice(context, out, now, 0.6, [[0, 80], [0.6, 65]], [300, 600], 0.15);
+  } else if (kind === "moose") {
+    voice(context, out, now, 1.4, [[0, 120], [0.5, 165], [1.4, 100]], [
+      380,
+      780,
+    ], 0.02);
+  } else if (kind === "rabbit") {
+    // A soft thump as it lands from a hop.
+    const thump = oscillator(context, "sine", now, 0.08, [[0, 140], [
+      0.08,
+      60,
+    ]]);
+    thump.connect(envelope(context, out, now, 0.003, 0.01, 0.07, 0.4));
+  } else if (kind === "dog") {
+    // Woof: a short burst of voice with a bark of noise; deeper when big.
+    const base = 520 - 260 * size;
+    voice(context, out, now, 0.14, [[0, base * 1.3], [0.14, base]], [
+      base * 2.2,
+      base * 4.5,
+    ]);
+    hiss(context, now, 0.1, "bandpass", base * 3, 2)
+      .connect(envelope(context, out, now, 0.005, 0.03, 0.07, 0.6));
+  } else {
+    // A fan calls the rider over: hey!
+    voice(context, out, now, 0.35, [[0, 260], [0.12, 330], [0.35, 240]], [
+      700,
+      1200,
+      2600,
+    ]);
+  }
+}
+
+/** Riding into water: a splash with spray; strength is 0..1. */
+export function playSplash(bus: AudioBus, strength: number): void {
+  const { context } = bus;
+  const now = context.currentTime;
+  const out = place(bus, 0, 0.5 + 0.5 * strength);
+  const body = hiss(context, now, 0.7, "lowpass", 1800);
+  body.frequency.exponentialRampToValueAtTime(500, now + 0.7);
+  body.connect(envelope(context, out, now, 0.01, 0.08, 0.6, 0.8));
+  hiss(context, now + 0.05, 0.6, "highpass", 3500)
+    .connect(envelope(context, out, now + 0.05, 0.02, 0.1, 0.45, 0.35));
+  // Bubbly plops as the water falls back.
+  for (let i = 0; i < 5; i++) {
+    const at = now + 0.15 + Math.random() * 0.4;
+    const hz = 500 + Math.random() * 600;
+    const plop = oscillator(context, "sine", at, 0.06, [[0, hz], [
+      0.06,
+      hz * 2,
+    ]]);
+    plop.connect(envelope(context, out, at, 0.003, 0.01, 0.05, 0.25));
+  }
+}
+
+/** Riding into mud: a deep, wet squelch. */
+export function playSquelch(bus: AudioBus): void {
+  const { context } = bus;
+  const now = context.currentTime;
+  const out = place(bus, 0, 0.9);
+  const wet = hiss(context, now, 0.5, "bandpass", 300, 5);
+  wet.frequency.setValueAtTime(220, now);
+  wet.frequency.exponentialRampToValueAtTime(700, now + 0.15);
+  wet.frequency.exponentialRampToValueAtTime(180, now + 0.5);
+  wet.connect(envelope(context, out, now, 0.02, 0.15, 0.3, 1));
+  const suck = oscillator(context, "sine", now + 0.25, 0.15, [[0, 90], [
+    0.15,
+    260,
+  ]]);
+  suck.connect(envelope(context, out, now + 0.25, 0.01, 0.04, 0.1, 0.5));
+}

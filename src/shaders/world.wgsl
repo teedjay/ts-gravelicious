@@ -50,6 +50,7 @@ fn offset(motion: f32) -> vec3f {
     return vec3f(0.0, 0.25 * size * wave, size * wave);
   }
   if (kind == 3.0) { return vec3f(0.0, jump, size * sin(t * 11.0 + phase)); }
+  if (kind == 5.0) { return vec3f(0.0, size * sin(t * 14.0 + phase), 0.0); }
   return vec3f(0.0, 0.0, size * sin(t * 13.0 + phase));
 }
 

@@ -1,4 +1,4 @@
-import type { Level, Mesh, Road } from "../contracts.ts";
+import type { Level, Mesh, Patch, Road } from "../contracts.ts";
 import {
   type Builder,
   createBuilder,
@@ -63,6 +63,7 @@ export function createWorld(level: Level, style: number): Mesh {
     );
   }
   const gravel = level.roads[0]!;
+  for (const patch of level.patches) puddle(b, level, gravel, patch);
   gate(b, level, gravel, 0, RED);
   gate(b, level, gravel, level.length, RED);
   for (const road of level.roads) {
@@ -71,6 +72,53 @@ export function createWorld(level: Level, style: number): Mesh {
     }
   }
   return b.build();
+}
+
+const WATER: Vec3 = [0.2, 0.5, 0.95];
+const WATER_EDGE: Vec3 = [0.6, 0.82, 1];
+const MUD: Vec3 = [0.28, 0.17, 0.09];
+const MUD_EDGE: Vec3 = [0.42, 0.28, 0.16];
+
+/** Water or mud lying on the gravel, following the ground, with a lighter rim. */
+function puddle(b: Builder, level: Level, gravel: Road, patch: Patch): void {
+  const water = patch.kind === "water";
+  const point = (angle: number, size: number): Vec3 => {
+    // A wobbly rim, so that no two look alike.
+    const wobble = 1 + 0.12 * Math.sin(angle * 3 + patch.p) +
+      0.08 * Math.sin(angle * 5 + patch.lateral);
+    const p = patch.p + Math.cos(angle) * patch.halfLength * size * wobble;
+    const lateral = patch.lateral +
+      Math.sin(angle) * patch.halfWidth * size * wobble;
+    const x = gravel.xAt(p) + lateral / Math.cos(gravel.headingAt(p));
+    return [x, level.groundAt(x, p) + (water ? 0.06 : 0.1), -p];
+  };
+  const sides = 20;
+  const center = point(0, 0);
+  for (let i = 0; i < sides; i++) {
+    const a = i / sides * 2 * Math.PI, c = (i + 1) / sides * 2 * Math.PI;
+    // Angles run from +p toward +x, which is clockwise seen from above.
+    const inner = [point(a, 0.75), point(c, 0.75)] as const;
+    const outer = [point(a, 1), point(c, 1)] as const;
+    const body = water ? WATER : MUD, edge = water ? WATER_EDGE : MUD_EDGE;
+    b.face([center, inner[1], inner[0]], body);
+    b.face([inner[1], outer[1], outer[0], inner[0]], edge);
+  }
+  if (!water) {
+    // Lumps of mud.
+    for (let i = 0; i < 5; i++) {
+      const [x, y, z] = point(i * 2.4 + patch.p, 0.2 + (i % 3) * 0.2);
+      b.lathe(
+        [x, y - 0.05, z],
+        [1, 0, 0.6, 0.6, 0, 1],
+        0.3,
+        0.15,
+        5,
+        MUD,
+        MUD_EDGE,
+        true,
+      );
+    }
+  }
 }
 
 /** Where a track has clearly parted from the gravel. */

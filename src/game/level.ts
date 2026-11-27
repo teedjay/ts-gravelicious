@@ -1,4 +1,14 @@
-import type { Level, Obstacle, Prop, Road } from "../contracts.ts";
+import {
+  ALL_FEATURES,
+  type Features,
+  type Level,
+  type Obstacle,
+  type Patch,
+  type Prop,
+  type Road,
+  type Runner,
+  RUNNER_COUNT,
+} from "../contracts.ts";
 import { createRandom } from "./random.ts";
 
 const LENGTH = 2800;
@@ -85,7 +95,10 @@ const isActive = (road: Road, p: number) =>
 const outside = (road: Road, x: number, p: number) =>
   Math.abs(x - road.xAt(p)) * Math.cos(road.headingAt(p)) - road.halfWidth;
 
-export function createLevel(seed: number): Level {
+export function createLevel(
+  seed: number,
+  features: Features = ALL_FEATURES,
+): Level {
   const random = createRandom(seed);
   const between = (lo: number, hi: number) => lo + random() * (hi - lo);
   const ys = new Float64Array(COUNT);
@@ -526,6 +539,147 @@ export function createLevel(seed: number): Level {
     }
   }
 
+  // Optional content. Each has its own generator, so that switching one on or
+  // off leaves the rest of the level as it was.
+  const wet = createRandom(seed + 2000);
+  const wetBetween = (lo: number, hi: number) => lo + wet() * (hi - lo);
+  const allPatches: Patch[] = [];
+  for (let p = 220, i = 0; p < LENGTH - 150; p += wetBetween(110, 190), i++) {
+    if (nearRamp(gravel, p) || !quiet(p)) continue;
+    // In the middle, or against one edge: there is always room to pass.
+    const middle = wet() < 0.3;
+    const halfWidth = middle ? wetBetween(1, 1.3) : wetBetween(1.2, 2);
+    const lateral = middle
+      ? 0
+      : (wet() < 0.5 ? -1 : 1) * (GRAVEL_HALF_WIDTH - halfWidth + 0.4);
+    allPatches.push({
+      kind: i % 2 === 0 ? "water" : "mud",
+      p,
+      lateral,
+      halfLength: wetBetween(3, 5),
+      halfWidth,
+    });
+  }
+  const patches = allPatches.filter((patch) =>
+    patch.kind === "water" ? features.water : features.mud
+  );
+  const inPatch = (x: number, p: number, margin: number) =>
+    patches.some((patch) => {
+      const along = (p - patch.p) / (patch.halfLength + margin);
+      const lateral = (x - gravel.xAt(p)) * Math.cos(gravel.headingAt(p));
+      const across = (lateral - patch.lateral) / (patch.halfWidth + margin);
+      return along * along + across * across < 1;
+    });
+
+  const runners: Runner[] = [];
+  const wild = createRandom(seed + 3000);
+  const wildBetween = (lo: number, hi: number) => lo + wild() * (hi - lo);
+  for (const track of tracks) {
+    const length = track.to - track.from;
+    for (
+      let p = track.from + length * wildBetween(0.25, 0.35);
+      p < track.to - length * 0.2;
+      p += wildBetween(45, 80)
+    ) {
+      const pick = wild();
+      const kind = pick < 0.35
+        ? "rabbit"
+        : pick < 0.55
+        ? "owl"
+        : pick < 0.75
+        ? "bear"
+        : "moose";
+      const side = wild() < 0.5 ? -1 : 1;
+      // Slow enough to be seen coming for a while.
+      const span = wildBetween(90, 140);
+      // Partly across the track as the rider arrives: pass on the other side.
+      const arrival = wildBetween(0.45, 0.62);
+      const reach = kind === "owl" ? 10 : 8;
+      // Some change their minds halfway and turn back.
+      const turns = wild() < 0.35;
+      const deepest = wildBetween(-0.3, 0.9);
+      if (features.animals) {
+        runners.push({
+          kind,
+          p,
+          from: beside(track, p, -side * reach),
+          to: beside(track, p, side * (turns ? deepest : reach)),
+          back: turns,
+          circle: 0,
+          height: kind === "owl" ? 1.3 : 0,
+          radius: { rabbit: 0.35, owl: 0.7, bear: 0.9, moose: 1 }[kind],
+          start: p - arrival * span,
+          span,
+          variant: wild(),
+        });
+      }
+    }
+  }
+  const crazy = createRandom(seed + 4000);
+  const crazyBetween = (lo: number, hi: number) => lo + crazy() * (hi - lo);
+  for (let p = 130; p < LENGTH - 120; p += crazyBetween(55, 110)) {
+    const side = crazy() < 0.5 ? -1 : 1;
+    const peek = crazy() < 0.6;
+    // Walking pace: they set off early and are long in view.
+    const span = crazyBetween(200, 300);
+    const variant = crazy();
+    // Near an edge of the road as the rider arrives.
+    const near = crazyBetween(0.33, 0.4);
+    const arrival = peek ? 0.5 : crazy() < 0.5 ? near : 1 - near;
+    if (!features.fans || !quiet(p) || nearRamp(gravel, p)) continue;
+    if (allPatches.some((patch) => Math.abs(patch.p - p) < 15)) continue;
+    runners.push({
+      kind: "fan",
+      p,
+      // Peeking fans step a little onto the road; the others run across it.
+      from: beside(gravel, p, -side * (GRAVEL_HALF_WIDTH + 8)),
+      to: beside(
+        gravel,
+        p,
+        peek
+          ? -side * (GRAVEL_HALF_WIDTH - 1.2)
+          : side * (GRAVEL_HALF_WIDTH + 8),
+      ),
+      back: peek,
+      circle: 0,
+      height: 0,
+      radius: 0.45,
+      start: p - arrival * span,
+      span,
+      variant,
+    });
+  }
+  // Some families lose their dog, which runs big circles on the road.
+  const loose = createRandom(seed + 5000);
+  const looseBetween = (lo: number, hi: number) => lo + loose() * (hi - lo);
+  for (const family of props) {
+    if (family.kind !== "family") continue;
+    const escapes = loose() < 0.55;
+    const radius = looseBetween(2.5, 5);
+    const lateral = looseBetween(-1.5, 1.5);
+    const variant = loose();
+    if (!features.dogs || !escapes) continue;
+    // Circles right in front of its family, which is also where it runs home.
+    const p = family.p;
+    if (allPatches.some((patch) => Math.abs(patch.p - p) < 12)) continue;
+    if (nearRamp(gravel, p)) continue;
+    const side = Math.sign(family.x - gravel.xAt(family.p)) || 1;
+    runners.push({
+      kind: "dog",
+      p,
+      from: beside(gravel, p, side * (GRAVEL_HALF_WIDTH + 3.5)),
+      to: beside(gravel, p, lateral),
+      back: false,
+      circle: radius,
+      height: 0,
+      radius: 0.3 + 0.25 * variant, // bigger dogs are wider
+      start: p - 90,
+      span: 25,
+      variant,
+    });
+  }
+  runners.sort((a, b) => a.p - b.p);
+
   return {
     length: LENGTH,
     from: FROM,
@@ -533,7 +687,9 @@ export function createLevel(seed: number): Level {
     roads,
     forestAt,
     props,
-    obstacles,
+    obstacles: obstacles.filter(({ x, p }) => !inPatch(x, p, 1.5)),
+    patches,
+    runners: runners.slice(0, RUNNER_COUNT),
     nearestRoad,
     boundingRoad,
     groundAt,

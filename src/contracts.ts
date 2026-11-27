@@ -46,6 +46,52 @@ export interface Obstacle {
   readonly radius: number;
 }
 
+/** Optional content, switched on and off for difficulty levels. */
+export interface Features {
+  readonly animals: boolean; // crossing the tracks
+  readonly water: boolean; // puddles on the gravel
+  readonly mud: boolean; // mud on the gravel
+  readonly fans: boolean; // running onto the gravel
+  readonly dogs: boolean; // loose, running circles on the gravel
+}
+
+export const ALL_FEATURES: Features = {
+  animals: true,
+  water: true,
+  mud: true,
+  fans: true,
+  dogs: true,
+};
+
+/** Water or mud on the gravel: an ellipse along it, never its whole width. */
+export interface Patch {
+  readonly kind: "water" | "mud";
+  readonly p: number;
+  readonly lateral: number; // meters right of the gravel's center
+  readonly halfLength: number; // along the road
+  readonly halfWidth: number; // across it
+}
+
+/**
+ * An animal crossing a track, or a fan running onto the gravel. It moves as
+ * the rider comes: its progress goes from 0 to 1 while the rider goes from
+ * p = start to p = start + span, and then stays at 1.
+ */
+export interface Runner {
+  readonly kind: "rabbit" | "bear" | "moose" | "owl" | "fan" | "dog";
+  readonly p: number;
+  readonly from: number; // x at progress 0
+  readonly to: number; // x at progress 1, or halfway when it comes back
+  readonly back: boolean; // returns to `from`
+  /** Once out, runs round a circle of this radius (meters) around `to`. */
+  readonly circle: number;
+  readonly height: number; // above the ground, for flying
+  readonly radius: number;
+  readonly start: number;
+  readonly span: number;
+  readonly variant: number; // random, 0..1
+}
+
 /** Gravel runs the whole way; each track leaves it and joins it again. */
 export interface Road {
   readonly kind: "gravel" | "track";
@@ -66,6 +112,8 @@ export interface Level {
   forestAt(p: number): number; // 0 bare mountain .. 1 dense forest
   readonly props: readonly Prop[];
   readonly obstacles: readonly Obstacle[];
+  readonly patches: readonly Patch[];
+  readonly runners: readonly Runner[]; // at most RUNNER_COUNT
   /** The road whose edge is closest. */
   nearestRoad(x: number, p: number): Road;
   /** The road whose rideable strip is closest. */
@@ -108,14 +156,17 @@ export interface FrameState {
   readonly camera: Camera;
   /**
    * One per mesh, in this order: world, shadow, bike, crank, rear and front
-   * wheel, the BODY_PARTS, then DUST_COUNT dust puffs on gravel, DUST_COUNT
-   * on dirt, and STREAK_COUNT wind streaks.
+   * wheel, the BODY_PARTS, then DUST_COUNT puffs each of gravel dust, dirt
+   * dust, water and mud (DUSTS), STREAK_COUNT wind streaks, and RUNNER_COUNT
+   * runners in the order of Level.runners.
    */
   readonly poses: readonly Pose[];
 }
 
-export const DUST_COUNT = 96; // per surface
-export const STREAK_COUNT = 24;
+export const DUSTS = ["gravel", "dirt", "water", "mud"] as const;
+export const DUST_COUNT = 80; // per kind of dust
+export const RUNNER_COUNT = 80;
+export const STREAK_COUNT = 48; // half of them only in turbo
 
 /** Bike dimensions (meters) shared by the meshes and the poses. */
 export const WHEEL_RADIUS = 0.36;
@@ -144,7 +195,14 @@ export const LEG = 0.48; // thigh and shin each
 export const ARM = 0.31; // upper arm and forearm each
 
 /** How the shader moves a vertex. */
-export const MOTION = { none: 0, hop: 1, flap: 2, cheer: 3, wag: 4 } as const;
+export const MOTION = {
+  none: 0,
+  hop: 1,
+  flap: 2,
+  cheer: 3,
+  wag: 4,
+  beat: 5, // up and down, like a wing
+} as const;
 
 /** Packs a motion, its size (0..1 m) and its phase (0..1) into one number. */
 export function packMotion(
@@ -167,6 +225,12 @@ export interface Renderer {
   render(state: FrameState): void;
   /** Replaces one mesh, by its index in FrameState.poses. */
   setMesh(index: number, mesh: Mesh): void;
+  /** Where a world point was on screen in the last frame, in CSS pixels. */
+  project(
+    x: number,
+    y: number,
+    z: number,
+  ): readonly [number, number] | undefined;
 }
 
 /** Audio graph inputs. Sound effects and music each write to their own gain. */

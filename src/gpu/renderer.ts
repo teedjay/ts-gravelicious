@@ -160,6 +160,17 @@ export async function createRenderer(
   }
 
   return {
+    project(x, y, z) {
+      const m = viewProjection;
+      const w = m[3]! * x + m[7]! * y + m[11]! * z + m[15]!;
+      if (w <= 0.01) return undefined; // behind the camera
+      const cx = (m[0]! * x + m[4]! * y + m[8]! * z + m[12]!) / w;
+      const cy = (m[1]! * x + m[5]! * y + m[9]! * z + m[13]!) / w;
+      return [
+        (cx + 1) / 2 * canvas.clientWidth,
+        (1 - cy) / 2 * canvas.clientHeight,
+      ];
+    },
     setMesh(index, mesh) {
       const object = objects[index]!;
       object.geometry.vertices.destroy();

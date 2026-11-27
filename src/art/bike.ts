@@ -115,14 +115,17 @@ export function createShadow(): Mesh {
 
 const PUFF = [0, 0, 0.75, 0.18, 1, 0.5, 0.75, 0.82, 0, 1];
 
+const WATER: Vec3 = [0.55, 0.78, 1];
+const MUD: Vec3 = [0.4, 0.22, 0.08];
+
 /**
- * A unit-sized round puff of dust, lighter than the ground and brightest on top.
- * The meshes come in pairs per scenery style: gravel dust, then dirt dust.
+ * Unit-sized round puffs, lighter than what they come from and brightest on
+ * top: gravel dust, dirt dust, water and mud (DUSTS) for a scenery style.
  */
-export function createDust(style: number): readonly [Mesh, Mesh] {
-  const puff = (ground: Vec3) => {
+export function createDust(style: number): Mesh[] {
+  const puff = (ground: Vec3, light: number) => {
     const b = createBuilder();
-    const color = mix(ground, WHITE, 0.45);
+    const color = mix(ground, WHITE, light);
     b.lathe(
       [0, -0.5, 0],
       PUFF,
@@ -135,12 +138,17 @@ export function createDust(style: number): readonly [Mesh, Mesh] {
     return b.build();
   };
   const scenery = SCENERY[style]!;
-  return [puff(scenery.gravel), puff(scenery.dirt)];
+  return [
+    puff(scenery.gravel, 0.45),
+    puff(scenery.dirt, 0.45),
+    puff(WATER, 0.3),
+    puff(MUD, 0.05),
+  ];
 }
 
 /** A line of wind along z, bright enough to stay white in every light band. */
 export function createStreak(): Mesh {
   const b = createBuilder();
-  b.beam([0, 0, -2], [0, 0, 2], 0.025, [1.7, 1.7, 1.7]);
+  b.beam([0, 0, -3], [0, 0, 3], 0.05, [1.7, 1.7, 1.7]);
   return b.build();
 }

@@ -1,5 +1,6 @@
 // Pure arcade riding: state in, state out. Speeds in m/s, exaggerated for fun.
 import { type Input, type Level, WHEEL_RADIUS } from "../contracts.ts";
+import { type Place, placeRunner, type Struck, TALL } from "./runners.ts";
 
 export interface Ride {
   readonly time: number; // seconds since the first pedal stroke
@@ -36,6 +37,10 @@ export interface Ride {
   readonly landings: number; // hard ones so far
   readonly hits: number; // obstacles hit so far
   readonly grace: number; // seconds until obstacles can hit again
+  readonly struck: readonly Struck[]; // runners hit so far
+  readonly water: boolean; // riding through a puddle
+  readonly mud: boolean; // riding through mud
+  readonly turbo: number; // seconds of BlueCow left
   readonly camHeading: number;
   readonly camSwing: number; // -1 left .. 1 right, follows the steering
   readonly camY: number;
@@ -59,6 +64,23 @@ const TURN_SPEED = 19;
 const CONTACT = 0.15; // below this gap the tires still grip
 const BRAKE = 22; // m/s², on top of drag and slope
 const MAX_HEADING = 1.3; // never turns back
+const MUD_DRAG = 1.4; // per second, of the speed
+const SLOWED = {
+  rabbit: 0.7,
+  owl: 0.75,
+  bear: 0.5,
+  moose: 0.5,
+  fan: 1,
+  dog: 0.75,
+};
+/** A fan's BlueCow: an instant kick, then a higher top speed for a while. */
+export const TURBO_SECONDS = 10;
+const TURBO_KICK = 8; // m/s
+const TURBO_POWER = 2.2; // times the pedaling
+const TURBO_DRAG = 0.4; // times the air drag
+
+// Reused, so that the hot loop allocates nothing.
+const place: Place = { x: 0, y: 0, p: 0, heading: 0, tumble: 0 };
 
 const approach = (from: number, to: number, rate: number, dt: number) =>
   from + (to - from) * (1 - Math.exp(-rate * dt));
@@ -104,6 +126,10 @@ export function startRide(level: Level): Ride {
     landings: 0,
     hits: 0,
     grace: 0,
+    struck: [],
+    water: false,
+    mud: false,
+    turbo: 0,
     camHeading: gravel.headingAt(0),
     camSwing: 0,
     camY: y,
@@ -166,15 +192,18 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
     -0.6,
     0.6,
   );
+  const turbo = r.finished ? 0 : Math.max(0, r.turbo - dt);
+  const power = turbo > 0 ? TURBO_POWER : 1;
   if (grip) {
-    if (hard) speed += Math.min(7, 90 / Math.max(speed, 1)) * dt;
-    if (easy) speed += Math.min(4, 45 / Math.max(speed, 1)) * dt;
+    if (hard) speed += Math.min(7, 90 / Math.max(speed, 1)) * power * dt;
+    if (easy) speed += Math.min(4, 45 / Math.max(speed, 1)) * power * dt;
     if (input.brake) speed -= BRAKE * dt;
     if (r.offRoad) speed -= speed * 0.22 * dt;
     speed -= (0.4 + SLOPE_PULL * grade) * dt;
   }
   // Packed single track rolls faster than loose gravel.
-  const drag = under.kind === "track" && !r.offRoad ? 0.006 : 0.0075;
+  const drag = (under.kind === "track" && !r.offRoad ? 0.006 : 0.0075) *
+    (turbo > 0 ? TURBO_DRAG : 1);
   speed = Math.max(0, speed - drag * speed * speed * dt);
 
   // After the finish the bike rolls out, and stops after an exact time.
@@ -229,7 +258,8 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
   const gap = y - newGround;
   if (gap > 0.3) airborne = true;
 
-  // Obstacles cost speed and kick the bike up.
+  // Obstacles cost speed, kick the bike up and spill the BlueCow.
+  let boost = turbo;
   let { hits } = r;
   let grace = Math.max(0, r.grace - dt);
   if (grace === 0) {
@@ -240,11 +270,56 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
         hits++;
         grace = 0.5;
         speed *= 0.55;
+        boost = 0;
         vy += 3;
         break;
       }
     }
   }
+
+  // Runners: each can be hit once, and then gets out of the way.
+  let { struck } = r;
+  for (let i = 0; i < level.runners.length; i++) {
+    const runner = level.runners[i]!;
+    // Dogs run circles of up to 5 meters around their p.
+    if (runner.p < p - 9) continue;
+    if (runner.p > p + 9) break; // sorted by p
+    if (struck.some((s) => s.index === i)) continue;
+    placeRunner(place, level, runner, p, undefined, r.time);
+    const reach = runner.radius + 0.3;
+    const high = y - place.y + runner.height;
+    if (
+      (place.x - x) ** 2 + (place.p - p) ** 2 < reach * reach &&
+      high < TALL[runner.kind] && high > -1
+    ) {
+      struck = [...struck, { index: i, time: r.time, p, speed, course }];
+      speed *= SLOWED[runner.kind];
+      vy += 2;
+      if (runner.kind !== "fan") boost = 0;
+      else if (!r.finished) {
+        boost = TURBO_SECONDS;
+        speed += TURBO_KICK;
+      }
+    }
+  }
+
+  // Water splashes for free; mud drags.
+  let water = false, mud = false;
+  if (gap < CONTACT) {
+    const gravel = level.roads[0]!;
+    const lateral = (x - gravel.xAt(p)) * Math.cos(gravel.headingAt(p));
+    for (const patch of level.patches) {
+      if (Math.abs(patch.p - p) > patch.halfLength) continue;
+      const along = (p - patch.p) / patch.halfLength;
+      const across = (lateral - patch.lateral) / patch.halfWidth;
+      if (along * along + across * across < 1) {
+        if (patch.kind === "water") water = true;
+        else mud = true;
+      }
+    }
+  }
+  if (mud && !r.finished) speed -= speed * MUD_DRAG * dt;
+  if (mud) boost = 0; // mud spills the BlueCow too
 
   const onto = level.nearestRoad(x, p);
   const offRoad = Math.abs(x - onto.xAt(p)) * Math.cos(onto.headingAt(p)) >
@@ -294,6 +369,10 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
     landings,
     hits,
     grace,
+    struck,
+    water,
+    mud,
+    turbo: boost,
     camHeading: approach(r.camHeading, course, 5, dt),
     // Follows the lean, which is already smooth, so it starts and stops softly.
     camSwing: approach(
