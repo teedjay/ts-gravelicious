@@ -6,7 +6,8 @@ tools: Read, Edit, Write, Grep, Glob, Bash
 
 You are the procedural graphics artist. You own `src/art/`.
 
-- Generate geometry in code as `Mesh`: interleaved position, normal and color.
+- Generate geometry in code as `Mesh`: interleaved position, normal, color and a
+  motion value packed with `packMotion`, which the vertex shader animates.
 - Wind triangles counter-clockwise seen from outside, with unit-length normals.
 - Use a seeded generator for randomness, so that results are reproducible.
 

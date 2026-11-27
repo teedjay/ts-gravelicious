@@ -55,16 +55,16 @@ cross-module interface.
 
 ## Ownership
 
-| Agent                        | Owns                                                                                                                          |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `lead-architect`             | `CLAUDE.md`, `.claude/`, `.github/`, `deno.json`, `.gitignore`, `tools/`, `src/main.ts`, `src/contracts.ts`, `src/index.html` |
-| `gameplay-engineer`          | `src/game/`                                                                                                                   |
-| `webgpu-engineer`            | `src/gpu/`                                                                                                                    |
-| `shader-artist`              | `src/shaders/`                                                                                                                |
-| `procedural-graphics-artist` | `src/art/`                                                                                                                    |
-| `sound-designer`             | `src/audio/bus.ts`, `src/audio/sfx.ts`                                                                                        |
-| `music-composer`             | `src/audio/music.ts`                                                                                                          |
-| `qa-engineer`                | `tests/`                                                                                                                      |
+| Agent                        | Owns                                                                                                                                         |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lead-architect`             | `CLAUDE.md`, `.claude/`, `.github/`, `deno.json`, `.gitignore`, `status.html`, `tools/`, `src/main.ts`, `src/contracts.ts`, `src/index.html` |
+| `gameplay-engineer`          | `src/game/`                                                                                                                                  |
+| `webgpu-engineer`            | `src/gpu/`                                                                                                                                   |
+| `shader-artist`              | `src/shaders/`                                                                                                                               |
+| `procedural-graphics-artist` | `src/art/`                                                                                                                                   |
+| `sound-designer`             | `src/audio/bus.ts`, `src/audio/sfx.ts`                                                                                                       |
+| `music-composer`             | `src/audio/music.ts`                                                                                                                         |
+| `qa-engineer`                | `tests/`                                                                                                                                     |
 
 Each file has one owner. Agents edit only their own files and report changes
 needed elsewhere. Contract changes go through the lead architect.

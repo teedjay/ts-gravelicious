@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'">
+    <title>Gravelicious status</title>
+    <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f7f6f2;
+      --fg: #1f2328;
+      --muted: #667080;
+      --line: #d9d6cc;
+      --idle: #8a8f98;
+      --assigned: #b7791f;
+      --working: #2b6cb0;
+      --blocked: #c53030;
+      --done: #2f855a;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #16181c;
+        --fg: #e6e6e6;
+        --muted: #9aa3ad;
+        --line: #2e333a;
+      }
+    }
+    body {
+      margin: 0;
+      padding: 24px 16px;
+      background: var(--bg);
+      color: var(--fg);
+      font: 15px/1.5 system-ui, sans-serif;
+    }
+    main {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+    h1 {
+      margin: 0 0 4px;
+      font-size: 24px;
+    }
+    p {
+      margin: 0 0 20px;
+      color: var(--muted);
+    }
+    .table {
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th,
+    td {
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 13px;
+    }
+    code {
+      font-size: 13px;
+    }
+    .state {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 999px;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .idle {
+      background: var(--idle);
+    }
+    .assigned {
+      background: var(--assigned);
+    }
+    .working {
+      background: var(--working);
+    }
+    .blocked {
+      background: var(--blocked);
+    }
+    .done {
+      background: var(--done);
+    }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Gravelicious status</h1>
+      <p>What each agent is working on. Kept by the lead architect. Updated 2026-11-27 20:35 CET.</p>
+      <div class="table">
+        <table>
+          <thead>
+            <tr>
+              <th>Agent</th>
+              <th>Owns</th>
+              <th>State</th>
+              <th>Assignment</th>
+              <th>Latest result</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>lead-architect</td>
+              <td><code>CLAUDE.md</code>, <code>.claude/</code>, <code>.github/</code>, <code>status.html</code>, <code>tools/</code>, <code>src/main.ts</code>, <code>src/contracts.ts</code>, <code>src/index.html</code></td>
+              <td><span class="state done">done</span></td>
+              <td>Update the agent instructions.</td>
+              <td>Instructions updated and this page added.</td>
+            </tr>
+            <tr>
+              <td>gameplay-engineer</td>
+              <td><code>src/game/</code></td>
+              <td><span class="state done">done</span></td>
+              <td>Fix the outer tracks that were too tight to ride at full speed, without changing the steering.</td>
+              <td>Every track now bends no tighter than a 50 m radius, and the jumps are moved out of the tight bends. 0 failures in seeds 1–300; the closest margin is 0.35 s. Build 54.3 KiB.</td>
+            </tr>
+            <tr>
+              <td>webgpu-engineer</td>
+              <td><code>src/gpu/</code></td>
+              <td><span class="state idle">idle</span></td>
+              <td>None.</td>
+              <td>Turn and tilt in the model matrix.</td>
+            </tr>
+            <tr>
+              <td>shader-artist</td>
+              <td><code>src/shaders/</code></td>
+              <td><span class="state idle">idle</span></td>
+              <td>None.</td>
+              <td>Sky with sun and clouds; animated spectators and flags.</td>
+            </tr>
+            <tr>
+              <td>procedural-graphics-artist</td>
+              <td><code>src/art/</code></td>
+              <td><span class="state idle">idle</span></td>
+              <td>None.</td>
+              <td>Smooth blend between gravel and track surfaces.</td>
+            </tr>
+            <tr>
+              <td>sound-designer</td>
+              <td><code>src/audio/bus.ts</code>, <code>src/audio/sfx.ts</code></td>
+              <td><span class="state idle">idle</span></td>
+              <td>None.</td>
+              <td>Hit, jump and landing sounds.</td>
+            </tr>
+            <tr>
+              <td>music-composer</td>
+              <td><code>src/audio/music.ts</code></td>
+              <td><span class="state idle">idle</span></td>
+              <td>None yet. New brief: original C64-style chip music with SID techniques.</td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td>qa-engineer</td>
+              <td><code>tests/</code></td>
+              <td><span class="state done">done</span></td>
+              <td>Write a test proving that flawless shortcut runs beat the main road at every fork.</td>
+              <td>Test added (seeds 1–40). It found 7 outer tracks too tight to ride flawlessly; all 31 tests pass after the fix.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </body>
+</html>

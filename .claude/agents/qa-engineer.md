@@ -9,6 +9,10 @@ You are the QA engineer. You own `tests/`.
 - Test behavior with `Deno.test` and `tests/assert.ts`; use no assertion
   library.
 - Guard the release: self-contained, no network; report its size.
+- Verify that a flawless ride through the shortcuts (the tracks) is always
+  faster than a flawless ride on the main gravel road. Test it with the
+  autopilot over many seeds and every fork, and report any fork where it fails
+  to the gameplay engineer.
 - Check in a browser: rendering, resizing, audio after a gesture and the WebGPU
   error message.
 - Report bugs with reproduction steps to the owner; never fix product code
