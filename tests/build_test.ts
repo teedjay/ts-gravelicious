@@ -4,7 +4,8 @@ import { assert } from "./assert.ts";
 Deno.test("build is self-contained, sealed and small", async () => {
   const html = await buildHtml();
   assert(
-    !/https?:\/\/|<script[^>]+src=|@import|url\(|\bfetch\(/i.test(html),
+    // url(#id) points inside the page, like the logo's gradients.
+    !/https?:\/\/|<script[^>]+src=|@import|url\((?!#)|\bfetch\(/i.test(html),
     "External reference",
   );
   assert(!html.includes("EventSource"), "Dev code leaked into the build");

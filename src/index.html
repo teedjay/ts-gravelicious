@@ -53,24 +53,142 @@
       width: 100%;
       text-align: center;
     }
-    #menu {
+    /* The start screen: logo, menu and option panels over the start line. */
+    #start {
       position: fixed;
-      top: 40px;
-      right: 12px;
-      padding: 10px 14px;
-      border-radius: 10px;
-      background: rgba(255, 255, 255, 0.82);
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
-      font-size: 15px;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding-top: 6vh;
+      background: radial-gradient(ellipse at 50% 30%, rgba(255, 255, 255, 0.35),
+        rgba(255, 255, 255, 0) 60%);
+      transition: opacity 0.6s ease, transform 0.6s ease;
     }
-    #menu b {
-      display: block;
-      margin-bottom: 6px;
+    #start.leaving {
+      opacity: 0;
+      transform: scale(1.08);
+      pointer-events: none;
     }
-    #menu label {
-      display: block;
-      padding: 2px 0;
+    #logo {
+      width: min(92vw, 820px);
+      height: auto;
+      overflow: visible;
+      filter: drop-shadow(0 6px 0 rgba(18, 32, 64, 0.35));
+    }
+    #logo .letters {
+      font: 900 124px "Arial Black", "Segoe UI Black", Impact, system-ui,
+        sans-serif;
+      paint-order: stroke;
+      stroke: #1b2340;
+      stroke-width: 16px;
+      stroke-linejoin: round;
+    }
+    #logo .spin {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: spin 2.4s linear infinite;
+    }
+    #logo .chainring {
+      animation-duration: 4.8s;
+    }
+    @keyframes spin {
+      to {
+        rotate: 360deg;
+      }
+    }
+    #logo .chain {
+      animation: chain 0.6s linear infinite;
+    }
+    @keyframes chain {
+      to {
+        stroke-dashoffset: -24;
+      }
+    }
+    #logo .shine {
+      animation: shine 3.2s ease-in-out infinite;
+    }
+    @keyframes shine {
+      0% {
+        transform: translateX(-260px);
+      }
+      55%,
+      100% {
+        transform: translateX(1000px);
+      }
+    }
+    #logo .sparkle {
+      transform-box: fill-box;
+      transform-origin: center;
+      scale: 0;
+      animation: twinkle 2.6s ease-in-out infinite;
+    }
+    @keyframes twinkle {
+      0%,
+      60%,
+      100% {
+        scale: 0;
+        rotate: 0deg;
+      }
+      75% {
+        scale: 1;
+        rotate: 45deg;
+      }
+      90% {
+        scale: 0.3;
+        rotate: 90deg;
+      }
+    }
+    #logo .tagline {
+      font: 800 26px system-ui, sans-serif;
+      letter-spacing: 9px;
+      fill: #fff;
+      paint-order: stroke;
+      stroke: #1b2340;
+      stroke-width: 6px;
+    }
+    .panel {
+      margin-top: 2vh;
+      min-width: 300px;
+      padding: 14px 18px;
+      border: 4px solid #1b2340;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 6px 0 rgba(18, 32, 64, 0.35);
+      font: 800 22px system-ui, sans-serif;
+    }
+    .panel h2 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: #5a6480;
+    }
+    .panel .item {
+      display: flex;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 8px 14px;
+      border-radius: 12px;
       cursor: pointer;
+    }
+    .panel .item.chosen {
+      background: #ffb21a;
+      color: #1b2340;
+      box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+    }
+    .panel .item.chosen::before {
+      content: "\25B6";
+      margin-right: -12px;
+    }
+    .panel .value {
+      color: #1238c8;
+    }
+    .panel .keys {
+      margin-top: 10px;
+      font: 600 13px system-ui, sans-serif;
+      color: #5a6480;
+      text-align: center;
     }
     .bubble {
       position: fixed;
@@ -166,12 +284,12 @@
     }
     .can {
       position: fixed;
-      width: 64px;
-      height: 124px;
-      border-radius: 12px 12px 9px 9px;
-      border-top: 9px solid #d8dde6;
+      width: 96px;
+      height: 186px;
+      border-radius: 16px 16px 12px 12px;
+      border-top: 12px solid #d8dde6;
       background: #1238c8;
-      box-shadow: inset -11px 0 0 rgba(0, 0, 0, 0.2), 0 3px 12px rgba(0, 0, 0,
+      box-shadow: inset -16px 0 0 rgba(0, 0, 0, 0.2), 0 3px 12px rgba(0, 0, 0,
         0.35);
       overflow: hidden;
       pointer-events: none;
@@ -182,10 +300,39 @@
       top: 50%;
       translate: -50% -50%;
       rotate: -90deg;
-      font: 900 22px system-ui, sans-serif;
+      font: 900 34px system-ui, sans-serif;
       letter-spacing: 1px;
       color: #fff;
       white-space: nowrap;
+    }
+    .can b small {
+      display: block;
+      font-size: 0.42em;
+      letter-spacing: 0.32em;
+      text-align: center;
+      color: #ffd21a;
+    }
+    /* Sparks fizz out of the top of the can while the turbo lasts. */
+    .spark {
+      position: fixed;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #fff 0 30%, #ffe14a 55%, rgba(255, 140, 0,
+        0) 75%);
+      box-shadow: 0 0 10px 3px rgba(255, 210, 60, 0.7);
+      pointer-events: none;
+      animation: spark 0.7s ease-out forwards;
+    }
+    @keyframes spark {
+      0% {
+        transform: translate(0, 0) scale(1.4);
+        opacity: 1;
+      }
+      100% {
+        transform: translate(var(--dx), var(--dy)) scale(0.2);
+        opacity: 0;
+      }
     }
     .can b i {
       font-style: normal;
@@ -201,8 +348,8 @@
       opacity: 0.55;
     }
     #turbo {
-      top: 40px;
-      left: 20px;
+      top: 44px;
+      right: 24px;
       animation: fizz 0.35s ease-in-out infinite alternate;
     }
     @keyframes fizz {
@@ -275,9 +422,84 @@
     <div id="fps"></div>
     <div id="hud"></div>
     <div id="style"></div>
-    <div id="menu" hidden><b>Features</b></div>
+    <div id="start" hidden>
+      <svg id="logo" viewBox="0 0 900 290" role="img" aria-label="Gravelicious">
+        <defs>
+          <linearGradient id="paint" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#fff27a" />
+            <stop offset="0.45" stop-color="#ffb21a" />
+            <stop offset="1" stop-color="#ff5a1f" />
+          </linearGradient>
+          <linearGradient id="gleam" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#fff" stop-opacity="0" />
+            <stop offset="0.5" stop-color="#fff" stop-opacity="0.85" />
+            <stop offset="1" stop-color="#fff" stop-opacity="0" />
+          </linearGradient>
+          <clipPath id="word">
+            <text x="20" y="190" textLength="590"
+              lengthAdjust="spacingAndGlyphs" class="letters">GRAVELICI</text>
+            <text x="742" y="190" textLength="140"
+              lengthAdjust="spacingAndGlyphs" class="letters">US</text>
+          </clipPath>
+          <path id="star" d="M0-18 4-4 18 0 4 4 0 18-4 4-18 0-4-4Z"
+            fill="#fff" />
+        </defs>
+        <!-- The chain runs from the chainring to the wheel under the word. -->
+        <path class="chain" d="M78 232 H676" stroke="#1b2340" stroke-width="12"
+          stroke-dasharray="14 10" stroke-linecap="round" />
+        <path class="chain" d="M78 232 H676" stroke="#c9ced8" stroke-width="5"
+          stroke-dasharray="14 10" />
+        <g class="spin chainring">
+          <circle cx="78" cy="232" r="34" fill="#c9ced8" stroke="#1b2340"
+            stroke-width="6" stroke-dasharray="7 4" />
+          <circle cx="78" cy="232" r="16" fill="#ff5a1f" stroke="#1b2340"
+            stroke-width="5" />
+        </g>
+        <text x="20" y="190" textLength="590" lengthAdjust="spacingAndGlyphs"
+          class="letters" fill="url(#paint)">GRAVELICI</text>
+        <text x="742" y="190" textLength="140" lengthAdjust="spacingAndGlyphs"
+          class="letters" fill="url(#paint)">US</text>
+        <!-- The O is a spinning gravel wheel. -->
+        <g class="spin">
+          <circle cx="676" cy="146" r="56" fill="#ffe9b0" stroke="#1b2340"
+            stroke-width="16" />
+          <circle cx="676" cy="146" r="56" fill="none" stroke="#ff8a1a"
+            stroke-width="5" stroke-dasharray="6 9" />
+          <g stroke="#1b2340" stroke-width="5">
+            <path d="M676 98V194M628 146H724M642 112 710 180M710 112 642 180" />
+          </g>
+          <circle cx="676" cy="146" r="11" fill="#ff5a1f" stroke="#1b2340"
+            stroke-width="5" />
+        </g>
+        <!-- A shine sweeps over the letters. -->
+        <g clip-path="url(#word)">
+          <rect class="shine" x="0" y="40" width="160" height="200"
+            fill="url(#gleam)" transform="skewX(-20)" />
+        </g>
+        <use href="#star" x="64" y="70" class="sparkle" />
+        <use href="#star" x="310" y="58" class="sparkle"
+          style="animation-delay: 0.7s" />
+        <use href="#star" x="540" y="196" class="sparkle"
+          style="animation-delay: 1.3s" />
+        <use href="#star" x="722" y="96" class="sparkle"
+          style="animation-delay: 1.9s" />
+        <use href="#star" x="868" y="80" class="sparkle"
+          style="animation-delay: 0.4s" />
+        <use href="#star" x="196" y="200" class="sparkle"
+          style="animation-delay: 2.2s" />
+        <text x="450" y="280" text-anchor="middle"
+          class="tagline">DOWNHILL &#183; GRAVEL &#183; JOY</text>
+      </svg>
+      <div id="main-menu" class="panel"></div>
+      <div id="music-panel" class="panel" hidden>
+        <h2>Music</h2>
+      </div>
+      <div id="features-panel" class="panel" hidden>
+        <h2>Features</h2>
+      </div>
+    </div>
     <div id="turbo" class="can" hidden>
-      <div class="fill"></div><b>Blue<i>Cow</i></b>
+      <div class="fill"></div><b>Blue<i>Cow</i><small>ENERGY</small></b>
     </div>
     <div id="hint" hidden>
       W pedal &middot; S brake &middot; A/D steer

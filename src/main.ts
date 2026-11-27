@@ -11,7 +11,7 @@ import {
 import { createRunner } from "./art/runners.ts";
 import { createWorld, STYLES } from "./art/world.ts";
 import { createAudioBus } from "./audio/bus.ts";
-import { startMusic } from "./audio/music.ts";
+import { type MusicPlayer, SONGS, startMusic } from "./audio/music.ts";
 import {
   playCall,
   playHit,
@@ -20,6 +20,7 @@ import {
   playSplash,
   playSquelch,
   playStruck,
+  startTurbo,
 } from "./audio/sfx.ts";
 import {
   ALL_FEATURES,
@@ -51,7 +52,12 @@ const fpsLabel = document.getElementById("fps")!;
 const hud = document.getElementById("hud")!;
 const styleLabel = document.getElementById("style")!;
 const errorBox = document.getElementById("error")!;
-const menu = document.getElementById("menu")!;
+const startScreen = document.getElementById("start")!;
+const panels = {
+  menu: document.getElementById("main-menu")!,
+  music: document.getElementById("music-panel")!,
+  features: document.getElementById("features-panel")!,
+};
 const turboCan = document.getElementById("turbo")!;
 const turboFill = turboCan.querySelector<HTMLElement>(".fill")!;
 
@@ -68,13 +74,15 @@ function fail(message: string): void {
     fpsLabel.hidden =
     hud.hidden =
     styleLabel.hidden =
-    menu.hidden =
+    startScreen.hidden =
       true;
   audio?.context.close();
 }
 
 let muted = false;
 let musicLevel = 0;
+let song = 0; // in SONGS
+let player: MusicPlayer | undefined;
 
 /** Fades the music out or back in; sound effects keep playing. */
 function toggleMusic(): void {
@@ -93,7 +101,7 @@ function startAudio(): void {
       audio = createAudioBus();
       musicLevel = audio.music.gain.value;
       if (muted) audio.music.gain.value = 0;
-      startMusic(audio);
+      player = startMusic(audio, song);
     }
     audio.context.resume().catch(console.warn);
   } catch (error) {
@@ -155,7 +163,7 @@ function runnerMeshes(level: Level, style: number): Mesh[] {
 const FIRST_DUST = 6 + BODY_PARTS.length;
 const FIRST_RUNNER = FIRST_DUST + DUSTS.length * DUST_COUNT + STREAK_COUNT;
 
-// Features for difficulty levels; for now a menu before the start.
+// Features for difficulty levels, switched in the start menu.
 const features: { -readonly [K in keyof Features]: boolean } = {
   ...ALL_FEATURES,
 };
@@ -202,6 +210,7 @@ const CHEERS = [
 const BUBBLE_MS = 1900;
 const POP_MS = 1180; // when a bubble bursts into smoke
 const CAN_FLIGHT_MS = 900;
+const SPARKS_PER_SECOND = 28;
 const DROP_MS = 1800;
 
 /** Water drops on the lens that run down and fade. */
@@ -267,19 +276,132 @@ async function start(): Promise<void> {
     setRunnerMeshes();
   }
 
-  for (const [key, label] of FEATURE_LABELS) {
-    const row = document.createElement("label");
-    const box = document.createElement("input");
-    box.type = "checkbox";
-    box.checked = features[key];
-    box.addEventListener("change", () => {
-      features[key] = box.checked;
-      box.blur(); // the keys belong to the game
-      rebuild();
-    });
-    row.append(box, ` ${label}`);
-    menu.append(row);
+  // The start screen: a menu, and panels for music and features.
+  type Screen = keyof typeof panels | "ride";
+  interface Item {
+    readonly label: string;
+    readonly value?: () => string;
+    readonly act: () => void;
   }
+  let screen: Screen = "menu";
+  let showFps = true;
+  const chosen = { menu: 0, music: 0, features: 0 };
+  const items: Record<keyof typeof panels, readonly Item[]> = {
+    menu: [
+      { label: "Start Game", act: begin },
+      {
+        label: "Music",
+        value: () => SONGS[song]!.name,
+        act: () => open("music"),
+      },
+      { label: "Features", act: () => open("features") },
+    ],
+    music: SONGS.map((tune, index) => ({
+      label: tune.name,
+      value: () => index === song ? "\u266A playing" : "",
+      act: () => {
+        song = index;
+        player?.select(index);
+      },
+    })),
+    features: [
+      ...FEATURE_LABELS.map(([key, label]): Item => ({
+        label,
+        value: () => features[key] ? "ON" : "OFF",
+        act: () => {
+          features[key] = !features[key];
+          rebuild();
+        },
+      })),
+      {
+        label: "Show FPS",
+        value: () => showFps ? "ON" : "OFF",
+        act: () => {
+          showFps = !showFps;
+          fpsLabel.hidden = !showFps;
+        },
+      },
+    ],
+  };
+
+  /**
+   * Builds each panel's rows once. Hover and clicks only update them, so a
+   * click always lands on the row it started on.
+   */
+  for (const which of ["menu", "music", "features"] as const) {
+    const panel = panels[which];
+    items[which].forEach((item, index) => {
+      const row = document.createElement("div");
+      row.className = "item";
+      const label = document.createElement("span");
+      label.textContent = item.label;
+      const value = document.createElement("span");
+      value.className = "value";
+      row.append(label, value);
+      row.addEventListener("pointerenter", () => {
+        chosen[which] = index;
+        draw();
+      });
+      row.addEventListener("click", () => {
+        chosen[which] = index;
+        item.act();
+        draw();
+      });
+      panel.append(row);
+    });
+    const keys = document.createElement("div");
+    keys.className = "keys";
+    keys.textContent = which === "menu"
+      ? "\u2191 \u2193 choose \u00B7 Space or Enter select"
+      : "\u2191 \u2193 choose \u00B7 Space or Enter select \u00B7 Esc back";
+    panel.append(keys);
+  }
+
+  /** Marks the chosen row and refreshes the values in the open panel. */
+  function draw(): void {
+    const current = screen;
+    if (current === "ride") return;
+    const list = items[current];
+    panels[current].querySelectorAll(".item").forEach((row, index) => {
+      row.classList.toggle("chosen", index === chosen[current]);
+      const value = row.querySelector(".value");
+      if (value) value.textContent = list[index]?.value?.() ?? "";
+    });
+  }
+
+  function open(next: keyof typeof panels): void {
+    screen = next;
+    for (const [name, panel] of Object.entries(panels)) {
+      panel.hidden = name !== next;
+    }
+    draw();
+  }
+
+  /** The logo and menu fade away; the clock starts with the first pedal stroke. */
+  function begin(): void {
+    screen = "ride";
+    startScreen.classList.add("leaving");
+    setTimeout(() => startScreen.hidden = true, 600);
+  }
+
+  /** Arrows, Space, Enter and Esc drive the start screen. */
+  function steerMenu(code: string): boolean {
+    if (screen === "ride") return false;
+    const list = items[screen];
+    if (code === "ArrowUp" || code === "ArrowDown") {
+      const step = code === "ArrowUp" ? -1 : 1;
+      chosen[screen] = (chosen[screen] + step + list.length) % list.length;
+    } else if (code === "Space" || code === "Enter" || code === "NumpadEnter") {
+      list[chosen[screen]]!.act();
+    } else if (code === "Escape") {
+      if (screen !== "menu") open("menu");
+    } else return false;
+    draw();
+    return true;
+  }
+
+  startScreen.hidden = false;
+  open("menu");
 
   /** The rider swears in a bubble that pops into smoke. */
   function shout(index: number, now: number, joy: boolean): void {
@@ -412,6 +534,40 @@ async function start(): Promise<void> {
     }
   }
 
+  let sparkDebt = 0;
+  let stopTurbo: (() => void) | undefined;
+
+  /** The turbo whoosh plays while the turbo lasts, and fades when it ends. */
+  function turboSound(on: boolean): void {
+    if (on === (stopTurbo !== undefined)) return;
+    try {
+      if (on && audio) stopTurbo = startTurbo(audio);
+      else {
+        stopTurbo?.();
+        stopTurbo = undefined;
+      }
+    } catch (error) {
+      console.warn("Audio unavailable:", error);
+    }
+  }
+
+  /** Sparks fly out of the top of the can as it empties. */
+  function fizz(dt: number): void {
+    const box = turboCan.getBoundingClientRect();
+    for (sparkDebt += dt * SPARKS_PER_SECOND; sparkDebt >= 1; sparkDebt--) {
+      const spark = document.createElement("div");
+      spark.className = "spark";
+      spark.style.left = `${
+        box.left + box.width * (0.2 + 0.6 * Math.random())
+      }px`;
+      spark.style.top = `${box.top - 4}px`;
+      spark.style.setProperty("--dx", `${(Math.random() - 0.5) * 90}px`);
+      spark.style.setProperty("--dy", `${-30 - Math.random() * 70}px`);
+      document.body.append(spark);
+      setTimeout(() => spark.remove(), 750);
+    }
+  }
+
   /** A fan's BlueCow spins up into the corner, where it drains with the turbo. */
   function flyCan(state: FrameState, index: number, now: number): void {
     const pose = state.poses[FIRST_RUNNER + index];
@@ -422,7 +578,7 @@ async function start(): Promise<void> {
     can.hidden = false;
     can.style.left = can.style.top = "0";
     document.body.append(can);
-    const to = [20, 40]; // where #turbo sits
+    const to = [innerWidth - 24 - 96, 44]; // where #turbo sits
     can.animate([
       {
         transform: `translate(${from[0]}px, ${from[1]}px) rotate(0) scale(0.5)`,
@@ -461,10 +617,13 @@ async function start(): Promise<void> {
     turboCan.hidden = ride.turbo <= 0 || now < canLands;
     document.body.classList.toggle("turbo", ride.turbo > 0);
     turboFill.style.height = `${ride.turbo / TURBO_SECONDS * 100}%`;
+    if (!turboCan.hidden) fizz(Math.min(dt, 0.1));
+    turboSound(ride.turbo > 0);
     if (now >= nextHud) {
       nextHud = now + HUD_INTERVAL;
       hud.textContent = hudText(ride, level.length);
-      hint.hidden = menu.hidden = ride.started;
+      hint.hidden = screen !== "ride" || ride.started;
+      hud.hidden = screen !== "ride";
     }
     const value = fps(now);
     if (value !== undefined) fpsLabel.textContent = `${value} FPS`;
@@ -477,7 +636,11 @@ async function start(): Promise<void> {
     if (KEYS.has(event.code)) event.preventDefault();
     if (event.repeat) return;
     startAudio();
-    const key = KEYS.get(event.code);
+    if (steerMenu(event.code)) {
+      event.preventDefault();
+      return;
+    }
+    const key = screen === "ride" ? KEYS.get(event.code) : undefined;
     if (key) input[key] = true;
     const choice = Number(event.key) - 1;
     if (choice !== style && STYLES[choice] !== undefined) {

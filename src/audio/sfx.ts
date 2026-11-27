@@ -268,15 +268,10 @@ export function playStruck(
       yelp.connect(envelope(context, out, now + at, 0.005, 0.03, 0.08, 0.45));
     }
   } else {
-    // A fan: an oof, the BlueCow popping open, and a turbo whoosh.
+    // A fan: an oof and the BlueCow popping open; the turbo has its own sound.
     voice(context, out, now, 0.3, [[0, 190], [0.3, 120]], [650, 1100]);
     hiss(context, now + 0.12, 0.25, "highpass", 4000)
       .connect(envelope(context, out, now + 0.12, 0.005, 0.05, 0.2, 0.5));
-    // A slow turbo whoosh that rises, holds and sighs away.
-    const whoosh = hiss(context, now + 0.15, 5.6, "bandpass", 180, 2.5);
-    whoosh.frequency.exponentialRampToValueAtTime(1800, now + 2.5);
-    whoosh.frequency.exponentialRampToValueAtTime(700, now + 5.7);
-    whoosh.connect(envelope(context, out, now + 0.15, 1, 2.2, 2.4, 0.6));
   }
 }
 
@@ -385,4 +380,42 @@ export function playSquelch(bus: AudioBus): void {
     260,
   ]]);
   suck.connect(envelope(context, out, now + 0.25, 0.01, 0.04, 0.1, 0.5));
+}
+
+/**
+ * The BlueCow turbo: a whoosh that surges and swirls for as long as the turbo
+ * lasts. Returns a function that fades it out.
+ */
+export function startTurbo(bus: AudioBus): () => void {
+  const { context } = bus;
+  const now = context.currentTime;
+  const out = place(bus, 0, 0);
+  out.gain.setTargetAtTime(0.55, now, 0.35);
+  const source = new AudioBufferSourceNode(context, {
+    buffer: noiseOf(context),
+    loop: true,
+  });
+  const filter = new BiquadFilterNode(context, {
+    type: "bandpass",
+    frequency: 900,
+    Q: 2.2,
+  });
+  // A slow sweep makes it swish; a faster one makes it swirl.
+  const sweep = new OscillatorNode(context, { frequency: 0.55 });
+  const sweepDepth = new GainNode(context, { gain: 550 });
+  sweep.connect(sweepDepth).connect(filter.frequency);
+  const swirl = new OscillatorNode(context, { frequency: 3.1 });
+  const swirlDepth = new GainNode(context, { gain: 120 });
+  swirl.connect(swirlDepth).connect(filter.frequency);
+  const pulse = new GainNode(context, { gain: 0.75 });
+  const pulseDepth = new GainNode(context, { gain: 0.25 });
+  sweep.connect(pulseDepth).connect(pulse.gain);
+  source.connect(filter).connect(pulse).connect(out);
+  for (const node of [source, sweep, swirl]) node.start(now);
+  return () => {
+    const end = context.currentTime;
+    out.gain.cancelScheduledValues(end);
+    out.gain.setTargetAtTime(0, end, 0.35);
+    for (const node of [source, sweep, swirl]) node.stop(end + 2);
+  };
 }

@@ -71,7 +71,7 @@ const SLOWED = {
   bear: 0.5,
   moose: 0.5,
   fan: 1,
-  dog: 0.75,
+  dog: 0.5, // as hard as a bear: a dog in the wheel stops you
 };
 /** A fan's BlueCow: an instant kick, then a higher top speed for a while. */
 export const TURBO_SECONDS = 10;
