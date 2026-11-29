@@ -47,6 +47,45 @@
     #style.shown {
       opacity: 1;
     }
+    /* After the finish: confetti, and the way on to the next level. */
+    .confetti {
+      position: fixed;
+      top: -20px;
+      width: 10px;
+      height: 16px;
+      border-radius: 2px;
+      pointer-events: none;
+      animation: confetti linear forwards;
+    }
+    @keyframes confetti {
+      to {
+        transform: translate(var(--dx), 110vh) rotate(var(--spin));
+      }
+    }
+    #fire {
+      position: fixed;
+      left: 50%;
+      bottom: 16vh;
+      translate: -50% 0;
+      font: 900 34px "Arial Black", "Segoe UI Black", system-ui, sans-serif;
+      color: #fff;
+      white-space: nowrap;
+      text-shadow: -3px -3px 0 #12202b, 3px -3px 0 #12202b, -3px 3px 0 #12202b,
+        3px 3px 0 #12202b, 0 6px 0 #12202b;
+      animation: fire-in 1.2s ease-out, fire-pulse 1s ease-in-out 1.2s infinite
+        alternate;
+    }
+    @keyframes fire-in {
+      from {
+        opacity: 0;
+      }
+    }
+    @keyframes fire-pulse {
+      to {
+        color: #ffd21a;
+        scale: 1.06;
+      }
+    }
     /* Paused: big outlined words in the middle of the screen. */
     #pause {
       position: fixed;
@@ -72,6 +111,16 @@
       width: 100%;
       text-align: center;
       font: bold 28px ui-monospace, monospace;
+    }
+    /* At the finish the time is big, outlined and pulsing. */
+    #hud.finished {
+      top: 18px;
+      font: 900 46px "Arial Black", "Segoe UI Black", system-ui, sans-serif;
+      color: #fff;
+      text-shadow: -3px -3px 0 #12202b, 3px -3px 0 #12202b, -3px 3px 0 #12202b,
+        3px 3px 0 #12202b, 0 6px 0 #12202b;
+      animation: fire-in 0.8s ease-out, fire-pulse 1s ease-in-out 0.8s infinite
+        alternate;
     }
     #hint {
       bottom: 32px;
@@ -542,6 +591,7 @@
     <div id="fps"></div>
     <div id="hud"></div>
     <div id="style"></div>
+    <div id="fire" hidden>PRESS FIRE FOR NEXT LEVEL</div>
     <div id="pause" hidden>
       <b>PAUSED</b><span>Q to quit</span><span>ESC to continue</span>
     </div>

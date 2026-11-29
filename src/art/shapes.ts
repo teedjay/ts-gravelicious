@@ -792,3 +792,100 @@ export const rainbow = (colors: Colors): Shape => ({ b, size, at }) => {
     }
   });
 };
+
+/**
+ * An old bare tree: a thick, leaning, gnarled trunk on spreading roots, with
+ * crooked limbs that fork and fork again, weathered silver at the tips and
+ * mossy at the foot. Every one grows differently.
+ */
+export const snag =
+  (bark: Vec3, weathered: Vec3, moss: Vec3): Shape => (site) => {
+    const { b, size, at } = site;
+    const height = size * 1.15;
+    let key = 1;
+    const next = () => random(site, key++ * 1.7);
+    // Roots spread out over the ground.
+    for (let i = 0; i < 5; i++) {
+      const a = i / 5 * 2 * Math.PI + next();
+      b.beam(
+        at(Math.cos(a) * 0.1, 0.45, Math.sin(a) * 0.1),
+        site.on(Math.cos(a) * 0.95, -0.1, Math.sin(a) * 0.95),
+        0.26,
+        bark,
+      );
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = next() * 6.3, up = 0.1 + next() * 0.7;
+      b.beam(
+        at(0, up, 0),
+        at(Math.cos(a) * 0.28, up + 0.12, Math.sin(a) * 0.28),
+        0.22,
+        moss,
+      );
+    }
+    // The trunk: leaning and twisting, thinner as it climbs.
+    const color = (t: number) => mix(bark, weathered, t);
+    type Node = { point: Vec3; lean: [number, number] };
+    const trunk: Node[] = [{ point: at(0, 0, 0), lean: [0, 0] }];
+    const segments = 5;
+    let lean: [number, number] = [(next() - 0.5) * 0.5, (next() - 0.5) * 0.5];
+    for (let i = 1; i <= segments; i++) {
+      const t = i / segments;
+      lean = [lean[0] + (next() - 0.5) * 0.45, lean[1] + (next() - 0.5) * 0.45];
+      const point = at(lean[0], height * 0.72 * t, lean[1]);
+      b.beam(trunk[i - 1]!.point, point, 0.62 * (1 - 0.55 * t), color(t * 0.5));
+      trunk.push({ point, lean });
+    }
+    // Crooked limbs that fork, from the upper half of the trunk.
+    const limb = (
+      from: Vec3,
+      angle: number,
+      rise: number,
+      length: number,
+      width: number,
+      depth: number,
+    ) => {
+      const bend = (next() - 0.5) * 0.8;
+      const out = Math.cos(rise) * length;
+      const end: Vec3 = [
+        from[0] + Math.cos(angle + bend) * out,
+        from[1] + Math.sin(rise) * length,
+        from[2] + Math.sin(angle + bend) * out,
+      ];
+      b.beam(from, end, width, color(0.5 + 0.5 * (1 - depth / 3)));
+      if (depth <= 0) return;
+      const forks = depth >= 2 ? 2 : 1 + Math.round(next());
+      for (let i = 0; i < forks; i++) {
+        limb(
+          end,
+          angle + (i - (forks - 1) / 2) * 0.9 + (next() - 0.5) * 0.5,
+          Math.min(1.35, rise + 0.25 + next() * 0.3),
+          length * (0.62 + next() * 0.15),
+          width * 0.62,
+          depth - 1,
+        );
+      }
+    };
+    for (let i = 2; i <= segments; i++) {
+      const node = trunk[i]!;
+      const limbs = i === segments ? 3 : 1 + Math.round(next());
+      for (let j = 0; j < limbs; j++) {
+        limb(
+          node.point,
+          next() * 6.3,
+          0.35 + next() * 0.6,
+          size * (0.22 + next() * 0.12),
+          0.32 * (1 - 0.45 * i / segments),
+          2,
+        );
+      }
+    }
+    // A broken stub, as old trees have.
+    const stub = trunk[2]!.point;
+    b.beam(
+      stub,
+      [stub[0] + 0.45, stub[1] - 0.05, stub[2] + 0.2],
+      0.16,
+      color(0.8),
+    );
+  };

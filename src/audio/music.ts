@@ -956,21 +956,37 @@ export function play(bus: AudioBus, note: Note, time: number): void {
   }
 }
 
-/** Plays one song at a time, and switches between them. */
+/** Plays one song at a time, switches between them, and stops and starts. */
 export interface MusicPlayer {
   select(song: number): void;
+  /** Fades out and falls silent. */
+  stop(): void;
+  /** The song again, from the top. */
+  start(): void;
 }
 
-/** Schedules notes slightly ahead on the audio clock, which timers alone cannot match. */
+/**
+ * Schedules notes slightly ahead on the audio clock, which timers alone cannot
+ * match. Silent until started.
+ */
 export function startMusic(bus: AudioBus, first = 0): MusicPlayer {
   let song = SONGS[first] ?? SONGS[0]!;
   let step = 0;
+  let playing = false; // until start()
+  // Its own fader, so that stopping fades out without touching the mute.
+  const fader = new GainNode(bus.context, { gain: 1 });
+  fader.connect(bus.music);
+  const out: AudioBus = { ...bus, music: fader };
   let nextTime = bus.context.currentTime + 0.05;
   setInterval(() => {
+    if (!playing) {
+      nextTime = bus.context.currentTime + 0.05;
+      return;
+    }
     while (nextTime < bus.context.currentTime + LOOKAHEAD_SECONDS) {
       // After a main-thread stall, drop missed notes instead of bunching them up.
       if (nextTime >= bus.context.currentTime) {
-        for (const note of notesAt(song, step)) play(bus, note, nextTime);
+        for (const note of notesAt(song, step)) play(out, note, nextTime);
       }
       step = (step + 1) % stepsOf(song);
       nextTime += stepSeconds(song);
@@ -984,5 +1000,78 @@ export function startMusic(bus: AudioBus, first = 0): MusicPlayer {
       song = next;
       step = 0;
     },
+    stop() {
+      if (!playing) return;
+      playing = false;
+      fader.gain.cancelScheduledValues(bus.context.currentTime);
+      fader.gain.setTargetAtTime(0, bus.context.currentTime, 0.3);
+    },
+    start() {
+      fader.gain.cancelScheduledValues(bus.context.currentTime);
+      fader.gain.setValueAtTime(1, bus.context.currentTime);
+      playing = true;
+      step = 0;
+    },
   };
+}
+
+// The finish fanfare: a short, triumphant flourish in C major at 160 BPM,
+// in sixteenths: step, instrument, MIDI note, length in steps, gain, chord.
+const FANFARE: readonly (readonly [
+  number,
+  Instrument,
+  number,
+  number,
+  number,
+  Chord?,
+])[] = [
+  // A rising call: G C E, a held G, then up to a ringing high C.
+  [0, "hero", 67, 1, 0.32],
+  [1, "hero", 72, 1, 0.32],
+  [2, "hero", 76, 1, 0.32],
+  [3, "hero", 79, 3, 0.34],
+  [6, "hero", 76, 1, 0.32],
+  [7, "hero", 79, 1, 0.32],
+  [8, "hero", 84, 10, 0.36],
+  // Chords under it: C, F, G, and a big C to land on.
+  [0, "chord", 60, 3, 0.14, MAJOR],
+  [4, "chord", 65, 2, 0.14, MAJOR],
+  [6, "chord", 67, 2, 0.14, MAJOR],
+  [8, "orchestra", 60, 6, 0.5, MAJOR],
+  [16, "orchestra", 60, 8, 0.55, MAJOR],
+  [0, "bass", 36, 3, 0.55],
+  [4, "bass", 41, 2, 0.5],
+  [6, "bass", 43, 2, 0.5],
+  [8, "bass", 48, 6, 0.55],
+  [16, "bass", 36, 6, 0.6],
+  // Drums: hits on the chords, a snare roll into the last one.
+  [0, "boom", 36, 2, 0.9],
+  [8, "boom", 36, 2, 0.9],
+  [16, "boom", 36, 2, 0.95],
+  [12, "snare", 57, 1, 0.35],
+  [13, "snare", 57, 1, 0.45],
+  [14, "snare", 57, 1, 0.55],
+  [15, "snare", 57, 1, 0.65],
+  [16, "hat", 96, 6, 0.3],
+];
+
+/** Plays the finish fanfare once, on the music bus. */
+export function playFanfare(bus: AudioBus): void {
+  const sixteenth = 60 / 160 / 4;
+  const start = bus.context.currentTime + 0.05;
+  let previous: number | undefined;
+  for (const [at, instrument, midi, length, gain, chord] of FANFARE) {
+    const note: Note = {
+      instrument,
+      midi,
+      seconds: length * sixteenth,
+      gain,
+      ...(chord ? { chord } : {}),
+      ...(instrument === "hero" && previous !== undefined
+        ? { from: previous }
+        : {}),
+    };
+    if (instrument === "hero") previous = midi;
+    play(bus, note, start + at * sixteenth);
+  }
 }

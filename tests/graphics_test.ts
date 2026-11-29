@@ -1,5 +1,5 @@
 import { createBuilder, type Vec3 } from "../src/art/builder.ts";
-import { createLogo } from "../src/art/logo.ts";
+import { createLetters, createLogo } from "../src/art/logo.ts";
 import { createRunner } from "../src/art/runners.ts";
 import {
   createBike,
@@ -10,6 +10,7 @@ import {
 } from "../src/art/bike.ts";
 import { createWorld, STYLES } from "../src/art/world.ts";
 import {
+  CHEER,
   FLOATS_PER_VERTEX,
   LOGO,
   type Mesh,
@@ -86,6 +87,7 @@ Deno.test("meshes are finite, and the terrain faces up", () => {
       createWheel(),
       ...STYLES.flatMap((_, style) => createDust(style)),
       ...createLogo(),
+      ...createLetters(CHEER),
       ...createLevel(1).runners.slice(0, 12).map((r) => createRunner(r, 0)),
       ...(["rabbit", "owl", "bear", "moose", "fan"] as const).map((kind) =>
         createRunner({ ...createLevel(1).runners[0]!, kind }, 2)

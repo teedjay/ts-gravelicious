@@ -2,12 +2,14 @@ import {
   ALL_FEATURES,
   ARM,
   BODY_PARTS,
+  CHEER,
   CRANK_LENGTH,
   type Features,
   type FrameState,
   type Input,
   LEG,
   type Level,
+  LOGO,
   type Pose,
   type Road,
   type Runner,
@@ -860,12 +862,18 @@ Deno.test("hitting an animal, a rock or mud spills the BlueCow", () => {
   }
 });
 
+// Runners, the logo and the finish cheer come after the speed lines.
+const AFTER_STREAKS = RUNNER_COUNT + LOGO.length + CHEER.length;
+
 Deno.test("turbo speed lines burst for a couple of seconds only", () => {
   const level = { ...createLevel(1, NO_FEATURES), obstacles: [] };
   const framer = createFramer(level);
   const extra = (frame: FrameState) =>
     // The second half of the speed lines, just before the runners.
-    frame.poses.slice(-RUNNER_COUNT - STREAK_COUNT / 2, -RUNNER_COUNT)
+    frame.poses.slice(
+      -AFTER_STREAKS - STREAK_COUNT / 2,
+      -AFTER_STREAKS,
+    )
       .filter((pose) => pose.scale > 0).length;
   let ride = run(startRide(level), level, { ...IDLE, hard: true }, 6);
   ride = { ...ride, turbo: TURBO_SECONDS };
@@ -987,12 +995,75 @@ Deno.test("rabbits hop, owls swoop and fans face the rider", () => {
   assert(Math.abs(Math.cos(facing) + 1) < 1e-6, "Not facing the rider");
 });
 
-Deno.test("BlueCow fans wait until a quarter of the way down", () => {
+Deno.test("BlueCow fans: a bonus after the first shortcut, the rest later", () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const level = createLevel(seed);
+    const fans = level.runners.filter((r) => r.kind === "fan");
+    const first = Math.min(
+      ...level.roads.filter((r) => r.kind === "track").map((r) => r.from),
+    );
+    const shortcut = level.roads.find((r) => r.from === first)!;
+    const early = fans.filter((fan) => fan.p < level.length / 4);
+    assert(early.length <= 1, `Seed ${seed}: ${early.length} early fans`);
+    for (const fan of early) {
+      assert(fan.p > shortcut.to, `Seed ${seed}: a fan before the shortcut`);
+    }
+    assert(fans.every((fan) => fan.back), "Fans only step out and back");
+  }
+});
+
+Deno.test("no rocks lie on the gravel by a fan", () => {
   for (let seed = 1; seed <= 20; seed++) {
     const level = createLevel(seed);
     for (const fan of level.runners.filter((r) => r.kind === "fan")) {
-      assert(fan.p >= level.length / 4, `Seed ${seed}: a fan at ${fan.p}`);
-      assert(fan.back, "Fans only step out and back");
+      for (const rock of level.obstacles) {
+        const gravel = level.nearestRoad(rock.x, rock.p).kind === "gravel";
+        assert(
+          !gravel || Math.abs(rock.p - fan.p) >= 20,
+          `Seed ${seed}: a rock at ${rock.p} by the fan at ${fan.p}`,
+        );
+      }
     }
   }
+});
+
+Deno.test("GREAT RIDE flies in after the finish and keeps moving", () => {
+  const level = { ...createLevel(1, NO_FEATURES), obstacles: [] };
+  const framer = createFramer(level);
+  const letters = (frame: FrameState) =>
+    frame.poses.slice(-CHEER.length).filter((pose) => pose.scale > 0);
+  const ride = startRide(level);
+  assert(letters(framer(ride, 0)).length === 0, "Shown before the finish");
+  const done = { ...ride, started: true, finished: true, afterFinish: 4 };
+  const now = letters(framer(done, 10)).map((pose) => pose.y);
+  const later = letters(framer({ ...done, afterFinish: 4.3 }, 10.3))
+    .map((pose) => pose.y);
+  assert(now.length === CHEER.replace(" ", "").length, `${now.length} letters`);
+  assert(now.some((y, i) => Math.abs(y - later[i]!) > 0.01), "Not waving");
+});
+
+Deno.test("flags gather toward the finish; early ones become old trees", () => {
+  let early = 0, earlyFlags = 0, late = 0, lateFlags = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const level = createLevel(seed);
+    for (const prop of level.props) {
+      if (prop.kind !== "flag" && prop.kind !== "snag") continue;
+      const flag = prop.kind === "flag";
+      if (prop.p >= level.length - 300) {
+        assert(flag, `Seed ${seed}: a tree in the last stretch at ${prop.p}`);
+      } else if (prop.p < level.length / 3) {
+        early++;
+        if (flag) earlyFlags++;
+      } else if (prop.p > level.length * 2 / 3) {
+        late++;
+        if (flag) lateFlags++;
+      }
+    }
+  }
+  assert(early > 0 && late > 0 && earlyFlags > 0);
+  assert(
+    earlyFlags / early < 0.45,
+    `${earlyFlags} of ${early} early flags kept`,
+  );
+  assert(lateFlags / late > 0.6, `${lateFlags} of ${late} late flags kept`);
 });

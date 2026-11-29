@@ -20,6 +20,7 @@ const GRAVEL_HALF_WIDTH = 3.5;
 const TRACK_HALF_WIDTH = 1.4;
 const MAX_HEADING = 1.05; // keeps roads moving forward, so they never turn back
 const TRACK_RADIUS = 50; // meters; full speed turns at about 35 on the ground, 50 in the air
+const ALL_FLAGS = 300; // meters before the finish where every flag stays
 const RAMP_SIDE = 4; // meters over which a ramp's side falls to the ground
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -571,6 +572,12 @@ export function createLevel(
       return along * along + across * across < 1;
     });
 
+  // Flags are sparse early and gather toward the finish; the last stretch
+  // keeps them all. The others become old bare trees in the same spots.
+  const keepsFlag = (prop: Prop) =>
+    prop.p >= LENGTH - ALL_FLAGS ||
+    prop.variant < 0.2 + 0.8 * clamp(prop.p / (LENGTH - ALL_FLAGS), 0, 1) ** 2;
+
   const runners: Runner[] = [];
   const wild = createRandom(seed + 3000);
   const wildBetween = (lo: number, hi: number) => lo + wild() * (hi - lo);
@@ -647,6 +654,28 @@ export function createLevel(
       variant,
     });
   }
+  // A bonus fan on the first straight after the first shortcut.
+  const first = tracks.reduce((a, b) => a.from < b.from ? a : b, tracks[0]!);
+  for (let p = first.to + 15; features.fans && p < first.to + 300; p += 5) {
+    if (!straight(p) || !quiet(p) || nearRamp(gravel, p)) continue;
+    if (allPatches.some((patch) => Math.abs(patch.p - p) < 15)) continue;
+    const side = crazy() < 0.5 ? -1 : 1;
+    const span = crazyBetween(200, 300);
+    runners.push({
+      kind: "fan",
+      p,
+      from: beside(gravel, p, -side * (GRAVEL_HALF_WIDTH + 8)),
+      to: beside(gravel, p, -side * (GRAVEL_HALF_WIDTH - 1.2)),
+      back: true,
+      circle: 0,
+      height: 0,
+      radius: 0.45,
+      start: p - 0.5 * span,
+      span,
+      variant: crazy(),
+    });
+    break;
+  }
   // Some families lose their dog, which runs big circles on the road.
   const loose = createRandom(seed + 5000);
   const looseBetween = (lo: number, hi: number) => lo + loose() * (hi - lo);
@@ -684,8 +713,20 @@ export function createLevel(
     to: TO,
     roads,
     forestAt,
-    props,
-    obstacles: obstacles.filter(({ x, p }) => !inPatch(x, p, 1.5)),
+    props: props.map((prop) =>
+      prop.kind === "flag" && !keepsFlag(prop)
+        ? { ...prop, kind: "snag" }
+        : prop
+    ),
+    // No rocks in the water or mud, nor by a fan: a BlueCow should not be
+    // spilled the moment it is grabbed.
+    obstacles: obstacles.filter(({ x, p }) =>
+      !inPatch(x, p, 1.5) &&
+      !runners.some((fan) =>
+        fan.kind === "fan" && Math.abs(fan.p - p) < 20 &&
+        nearestRoad(x, p).kind === "gravel"
+      )
+    ),
     patches,
     runners: runners.slice(0, RUNNER_COUNT),
     nearestRoad,

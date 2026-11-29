@@ -8,11 +8,16 @@ import {
   createStreak,
   createWheel,
 } from "./art/bike.ts";
-import { createLogo } from "./art/logo.ts";
+import { createLetters, createLogo } from "./art/logo.ts";
 import { createRunner } from "./art/runners.ts";
 import { createWorld, STYLES } from "./art/world.ts";
 import { createAudioBus } from "./audio/bus.ts";
-import { type MusicPlayer, SONGS, startMusic } from "./audio/music.ts";
+import {
+  type MusicPlayer,
+  playFanfare,
+  SONGS,
+  startMusic,
+} from "./audio/music.ts";
 import {
   type BrakeSound,
   playCall,
@@ -29,11 +34,13 @@ import {
   ALL_FEATURES,
   type AudioBus,
   BODY_PARTS,
+  CHEER,
   DUST_COUNT,
   DUSTS,
   type Features,
   type FrameState,
   type Level,
+  LOGO,
   type Mesh,
   type Runner,
   RUNNER_COUNT,
@@ -148,7 +155,7 @@ const KEYS = new Map<string, keyof typeof input>([
 ]);
 
 function hudText({ time, speed, p, finished }: Ride, length: number): string {
-  if (finished) return `FINISH ${time.toFixed(2)} s - press R`;
+  if (finished) return `FINISH ${time.toFixed(2)} s`;
   const percent = Math.floor(100 * p / length);
   return `${time.toFixed(1)} s   ${Math.round(speed * 3.6)} km/h   ${percent}%`;
 }
@@ -223,6 +230,18 @@ const CHEERS = [
 const BUBBLE_MS = 1900;
 const POP_MS = 1180; // when a bubble bursts into smoke
 const CAN_FLIGHT_MS = 900;
+// A speaker with a cross, and how to bring the music back.
+const MUTED = "\u{1F507} muted \u00B7 M unmutes";
+const CONFETTI = 160;
+const CONFETTI_COLORS = [
+  "#ff4d6d",
+  "#ffd21a",
+  "#2ec4ff",
+  "#5ee36b",
+  "#b46bff",
+  "#ff8a1a",
+];
+const FIRE_AFTER = 5; // seconds after the finish until FIRE moves on
 const SKIDS = ["SKRRRT!", "SCREEECH!", "SKIDDD!", "ERRRK!"];
 const SPARKS_PER_SECOND = 28;
 const DROP_MS = 1800;
@@ -244,23 +263,30 @@ function splashScreen(): void {
 }
 
 async function start(): Promise<void> {
-  let level = createLevel(SEED, features);
+  let seed = SEED;
+  let level = createLevel(seed, features);
   let style = 0;
   const wheel = createWheel();
   // The order is defined by FrameState.poses.
-  const renderer = await createRenderer(canvas, [
-    createWorld(level, style),
-    createShadow(),
-    createBike(),
-    createCrank(),
-    wheel,
-    wheel,
-    ...createBody(),
-    ...dustMeshes(style),
-    ...Array<Mesh>(STREAK_COUNT).fill(createStreak()),
-    ...runnerMeshes(level, style),
-    ...createLogo(),
-  ], fail);
+  const renderer = await createRenderer(
+    canvas,
+    [
+      createWorld(level, style),
+      createShadow(),
+      createBike(),
+      createCrank(),
+      wheel,
+      wheel,
+      ...createBody(),
+      ...dustMeshes(style),
+      ...Array<Mesh>(STREAK_COUNT).fill(createStreak()),
+      ...runnerMeshes(level, style),
+      ...createLogo(),
+      ...createLetters(CHEER),
+    ],
+    fail,
+    LOGO.length + CHEER.length,
+  ); // the words go on top
   let frameOf = createFramer(level);
   const fps = createFpsCounter();
   let ride = startRide(level);
@@ -282,10 +308,46 @@ async function start(): Promise<void> {
     for (const key of KEYS.values()) input[key] = false;
   }
 
+  const fire = document.getElementById("fire")!;
+
+  /**
+   * A finish: the music makes way for a fanfare and confetti rains down. Off
+   * again (a restart or a new level), the music waits for the first pedal.
+   */
+  function celebrate(on: boolean): void {
+    if (!on) {
+      fire.hidden = true;
+      for (const piece of document.querySelectorAll(".confetti")) {
+        piece.remove();
+      }
+      player?.stop(); // back on with the first pedal stroke
+      return;
+    }
+    try {
+      player?.stop();
+      if (audio) playFanfare(audio);
+    } catch (error) {
+      console.warn("Audio unavailable:", error);
+    }
+    for (let i = 0; i < CONFETTI; i++) {
+      const piece = document.createElement("div");
+      piece.className = "confetti";
+      piece.style.left = `${Math.random() * 100}%`;
+      piece.style.background = CONFETTI_COLORS[i % CONFETTI_COLORS.length]!;
+      piece.style.animationDelay = `${Math.random() * 2.5}s`;
+      piece.style.animationDuration = `${2.2 + Math.random() * 2}s`;
+      piece.style.setProperty("--dx", `${(Math.random() - 0.5) * 240}px`);
+      piece.style.setProperty("--spin", `${(Math.random() - 0.5) * 1440}deg`);
+      document.body.append(piece);
+      setTimeout(() => piece.remove(), 7000);
+    }
+  }
+
   /** Back to the start screen, with the logo, and the ride starts over. */
   function quit(): void {
     setPaused(false);
     ride = startRide(level);
+    celebrate(false);
     startScreen.classList.remove("leaving");
     startScreen.hidden = false;
     open("menu");
@@ -309,7 +371,7 @@ async function start(): Promise<void> {
 
   /** A new level with the chosen features; the ride starts over. */
   function rebuild(): void {
-    level = createLevel(SEED, features);
+    level = createLevel(seed, features);
     frameOf = createFramer(level);
     ride = startRide(level);
     renderer.setMesh(0, createWorld(level, style));
@@ -331,17 +393,19 @@ async function start(): Promise<void> {
       { label: "Start Game", act: begin },
       {
         label: "Music",
-        value: () => SONGS[song]!.name,
+        value: () => muted ? MUTED : SONGS[song]!.name,
         act: () => open("music"),
       },
       { label: "Features", act: () => open("features") },
     ],
     music: SONGS.map((tune, index) => ({
       label: tune.name,
-      value: () => index === song ? "\u266A playing" : "",
+      value: () => index !== song ? "" : muted ? MUTED : "\u266A playing",
       act: () => {
+        // A preview: it plays while the Music panel is open.
         song = index;
         player?.select(index);
+        player?.start();
       },
     })),
     features: [
@@ -410,6 +474,7 @@ async function start(): Promise<void> {
   }
 
   function open(next: keyof typeof panels): void {
+    if (screen === "music" && next !== "music") player?.stop(); // the preview
     screen = next;
     // The tagline would sit behind a panel.
     document.getElementById("tagline")!.hidden = next !== "menu";
@@ -729,6 +794,9 @@ async function start(): Promise<void> {
     const before = ride;
     if (!paused) ride = advance(ride, input, level, Math.min(dt, 0.1));
     playEvents(before, ride);
+    if (ride.started && !before.started) player?.start(); // music with the ride
+    if (ride.finished && !before.finished) celebrate(true);
+    fire.hidden = !ride.finished || ride.afterFinish < FIRE_AFTER;
     if (ride.water && !before.water) splashScreen();
     const title = screen === "ride"
       ? Math.max(0, 1 - (now - begun) / LOGO_EXIT_MS)
@@ -753,6 +821,7 @@ async function start(): Promise<void> {
     if (now >= nextHud) {
       nextHud = now + HUD_INTERVAL;
       hud.textContent = hudText(ride, level.length);
+      hud.classList.toggle("finished", ride.finished);
       hint.hidden = screen !== "ride" || ride.started;
       hud.hidden = screen !== "ride";
     }
@@ -767,6 +836,16 @@ async function start(): Promise<void> {
     if (KEYS.has(event.code)) event.preventDefault();
     if (event.repeat) return;
     startAudio();
+    // Fire (Space) after a finish starts the next level.
+    if (
+      screen === "ride" && !paused && !fire.hidden && event.code === "Space"
+    ) {
+      event.preventDefault();
+      seed++;
+      rebuild();
+      celebrate(false);
+      return;
+    }
     // In a ride, Esc pauses and resumes; while paused, Q quits to the menu.
     if (screen === "ride" && event.code === "Escape") {
       setPaused(!paused);
@@ -793,8 +872,14 @@ async function start(): Promise<void> {
       setRunnerMeshes();
       showStyle();
     }
-    if (event.code === "KeyR") ride = startRide(level);
-    if (event.code === "KeyM") toggleMusic();
+    if (event.code === "KeyR") {
+      ride = startRide(level);
+      celebrate(false);
+    }
+    if (event.code === "KeyM") {
+      toggleMusic();
+      draw(); // the menu shows whether the music is muted
+    }
   });
   addEventListener("keyup", (event) => {
     const key = KEYS.get(event.code);

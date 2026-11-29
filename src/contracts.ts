@@ -18,7 +18,8 @@ export interface Prop {
    * feature with at least `size` meters of free space around it. The art decides
    * what each one looks like, from the variant, the forest and the style.
    * A "fan" cheers, a "family" brings a child and a dog, and a "fence" is one
-   * segment of `size` meters along the road.
+   * segment of `size` meters along the road. A "snag" is an old bare tree,
+   * `size` meters tall, standing where a flag might have been.
    */
   readonly kind:
     | "rock"
@@ -30,7 +31,8 @@ export interface Prop {
     | "fan"
     | "family"
     | "flag"
-    | "fence";
+    | "fence"
+    | "snag";
   readonly variant: number; // random, 0..1
   readonly facing: number; // heading: people face the road, fences run along it
   readonly x: number;
@@ -157,7 +159,8 @@ export interface FrameState {
    * One per mesh, in this order: world, shadow, bike, crank, rear and front
    * wheel, the BODY_PARTS, then DUST_COUNT puffs each of gravel dust, dirt
    * dust, water and mud (DUSTS), STREAK_COUNT wind streaks, RUNNER_COUNT
-   * runners in the order of Level.runners, and one per letter of LOGO.
+   * runners in the order of Level.runners, one per letter of LOGO, and one
+   * per letter of CHEER. The LOGO and CHEER letters are drawn over the scene.
    */
   readonly poses: readonly Pose[];
 }
@@ -167,6 +170,8 @@ export const DUST_COUNT = 100; // per kind of dust
 export const RUNNER_COUNT = 80;
 /** The title, letter by letter, in 3D over the start. */
 export const LOGO = "GRAVELICIOUS";
+/** Shown in 3D at the finish. */
+export const CHEER = "GREAT RIDE";
 export const STREAK_COUNT = 48; // half of them only in turbo
 
 /** Bike dimensions (meters) shared by the meshes and the poses. */

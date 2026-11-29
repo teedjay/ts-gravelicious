@@ -1,6 +1,7 @@
 import {
   BODY_PARTS,
   type Camera,
+  CHEER,
   CRANK_HEIGHT,
   DUST_COUNT,
   DUSTS,
@@ -60,6 +61,17 @@ const LETTER_SIDES = (() => {
     return (at - size / 2) * LOGO_SPACING;
   });
 })();
+// GREAT RIDE stands on a gentle arc over the rider's head. Its size goes
+// with the camera's distance from the head.
+const CHEER_RADIUS = 0.95; // times the distance
+const CHEER_SPREAD = Math.PI / 6; // 30 degrees each way
+const CHEER_TOP = 0.32; // the top of the arc above the head, times the distance
+const CHEER_LIFT = 1.1; // meters: the head above the bike
+const CHEER_SCALE = 0.1; // letter size, times the distance
+
+/** Overshoots a little and settles back: a landing with a bounce. */
+const backOut = (t: number) => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2;
+
 const OWL_SCALE = 1.7; // big, so that a swooping owl is easy to see
 const STREAK_FAR = 110; // meters ahead where speed lines appear
 const SWING_ANGLE = 15 * Math.PI / 180; // around the rider, in a turn
@@ -316,6 +328,86 @@ export function createFramer(
   // The 3D title over the start, one pose per letter.
   const logo = [...LOGO].map(() => ({ ...pose(), scale: 0 }));
 
+  // The camera's forward, right and up, for words that face it.
+  const view = { fx: 0, fy: 0, fz: -1, rx: 1, rz: 0, ux: 0, uy: 1, uz: 0 };
+  function aim(): void {
+    let fx = camera.targetX - camera.x;
+    let fy = camera.targetY - camera.y;
+    let fz = camera.targetZ - camera.z;
+    const length = Math.hypot(fx, fy, fz);
+    fx /= length;
+    fy /= length;
+    fz /= length;
+    // Right is forward across up; up is right across forward.
+    const across = Math.hypot(fz, fx);
+    view.fx = fx;
+    view.fy = fy;
+    view.fz = fz;
+    view.rx = -fz / across;
+    view.rz = fx / across;
+    view.ux = -view.rz * fy;
+    view.uy = view.rz * fx - view.rx * fz;
+    view.uz = view.rx * fy;
+  }
+
+  // GREAT RIDE at the finish, one pose per letter.
+  const cheer = [...CHEER].map(() => ({ ...pose(), scale: 0 }));
+
+  /**
+   * After the finish the letters zoom in one by one, spinning, and land with
+   * a bounce; then they keep waving and pulsing, each to its own beat.
+   */
+  function updateCheer(ride: Ride, time: number): void {
+    if (!ride.finished) {
+      for (const letter of cheer) letter.scale = 0;
+      return;
+    }
+    aim();
+    const { fx, fy, fz, rx, rz, ux, uy, uz } = view;
+    const since = ride.afterFinish;
+    const yaw = Math.atan2(-fx, -fz);
+    // The arc's center is by the rider's head. It grows with the camera's
+    // distance, so that it looks the same size however close the camera is.
+    const cx = ride.x + ux * CHEER_LIFT;
+    const cy = ride.y + uy * CHEER_LIFT;
+    const cz = -ride.p + uz * CHEER_LIFT;
+    const far = Math.hypot(cx - camera.x, cy - camera.y, cz - camera.z);
+    cheer.forEach((letter, i) => {
+      const landed = Math.min(1, Math.max(0, (since - 0.3 - i * 0.09) / 0.8));
+      if (landed <= 0 || CHEER[i] === " ") {
+        letter.scale = 0;
+        return;
+      }
+      const bounce = backOut(landed), still = 1 - bounce;
+      // Over the head from left to right, each letter upright on a gentle
+      // arc: a slice of a big circle, from 30 degrees left to 30 right.
+      const angle = Math.PI / 2 +
+        CHEER_SPREAD * (1 - 2 * i / (CHEER.length - 1));
+      const breathe = landed < 1
+        ? 1
+        : 1 + 0.07 * Math.sin(time * 2.6 + i * 0.7);
+      // Flying in from four times as far out, high up and far off.
+      const reach = breathe * (1 + 3 * still);
+      const radius = CHEER_RADIUS * far;
+      const side = Math.cos(angle) * radius * reach;
+      // The top of the arc sits above the head; the circle's center far below.
+      const up = (Math.sin(angle) - 1) * radius * reach + CHEER_TOP * far +
+        far * still;
+      // Outer letters a little nearer, so that each overlaps the next inward.
+      const middle = (CHEER.length - 1) / 2;
+      const back = 2 * far * still - Math.abs(i - middle) * 0.03 * far;
+      letter.x = cx + rx * side + ux * up + fx * back;
+      letter.y = cy + uy * up + fy * back;
+      letter.z = cz + rz * side + uz * up + fz * back;
+      letter.yaw = yaw;
+      letter.pitch = LOGO_TILT;
+      letter.roll = (angle - Math.PI / 2) + still * 4 * Math.PI;
+      letter.turn = 0.12 * Math.sin(time * 1.8 + i * 1.3);
+      const pulse = landed < 1 ? 1 : 1 + 0.14 * Math.sin(time * 4.2 + i * 1.7);
+      letter.scale = CHEER_SCALE * far * Math.max(0.05, bounce) * pulse;
+    });
+  }
+
   /**
    * Floats the logo in front of the camera, facing it. The letters bob and
    * sway, and every few seconds a wave twists and bends them one by one.
@@ -326,17 +418,8 @@ export function createFramer(
       for (const letter of logo) letter.scale = 0;
       return;
     }
-    let fx = camera.targetX - camera.x;
-    let fy = camera.targetY - camera.y;
-    let fz = camera.targetZ - camera.z;
-    const length = Math.hypot(fx, fy, fz);
-    fx /= length;
-    fy /= length;
-    fz /= length;
-    // Right is forward across up; up is right across forward.
-    const across = Math.hypot(fz, fx);
-    const rx = -fz / across, rz = fx / across;
-    const ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+    aim();
+    const { fx, fy, fz, rx, rz, ux, uy, uz } = view;
     const away = (1 - title) ** 2 * 9; // flies up as the game starts
     const cx = camera.x + fx * LOGO_DISTANCE + ux * (LOGO_HEIGHT + away);
     const cy = camera.y + fy * LOGO_DISTANCE + uy * (LOGO_HEIGHT + away);
@@ -387,6 +470,7 @@ export function createFramer(
       ...streaks,
       ...runners,
       ...logo,
+      ...cheer,
     ],
   };
 
@@ -487,6 +571,7 @@ export function createFramer(
     camera.y += Math.sin(time * 53) * 0.035 * turbo;
     camera.roll += Math.sin(time * 41) * 0.012 * turbo;
     updateLogo(title, time);
+    updateCheer(ride, time);
     return frame;
   };
 }

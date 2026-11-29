@@ -7,7 +7,7 @@ import {
   type Vec3,
 } from "./builder.ts";
 import { drawFamily, drawFan, drawFence, drawFlag } from "./people.ts";
-import { random, type Shape, siteOf } from "./shapes.ts";
+import { random, type Shape, siteOf, snag } from "./shapes.ts";
 import { SCENERY, type Scenery, type Zones } from "./styles.ts";
 
 const ROW = 2; // meters, matches the level's samples
@@ -21,6 +21,8 @@ const DARK: Vec3 = [0.14, 0.13, 0.2];
 const OBSTACLE: Vec3 = [0.3, 0.32, 0.38];
 const OBSTACLE_TOP: Vec3 = [0.6, 0.63, 0.7];
 const BOULDER = [1, 0, 0.92, 0.45, 0.55, 0.95, 0, 1];
+// Old bare trees look the same in every style: weathered wood, mossy feet.
+const SNAG = snag([0.36, 0.28, 0.22], [0.78, 0.76, 0.72], [0.36, 0.56, 0.2]);
 
 /** Scenery styles to choose between; the index goes to createWorld. */
 export const STYLES: readonly string[] = SCENERY.map((style) => style.name);
@@ -39,6 +41,7 @@ export function createWorld(level: Level, style: number): Mesh {
     else if (kind === "family") drawFamily(b, level, prop, scenery.festive);
     else if (kind === "flag") drawFlag(b, level, prop, scenery.festive);
     else if (kind === "fence") drawFence(b, level, prop, scenery.festive);
+    else if (kind === "snag") SNAG(site);
     else if (kind === "pole") scenery.pole(site);
     else if (kind === "landmark") {
       const list = shapes(scenery.landmarks);

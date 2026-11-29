@@ -27,6 +27,13 @@ const STROKES: Readonly<Record<string, readonly Stroke[]>> = {
   C: [[0, 6, 4, 6], [0, 0, 0, 6], [0, 0, 4, 0]],
   U: [[0, 6, 0, 0], [0, 0, 4, 0], [4, 0, 4, 6]],
   S: [[0, 6, 4, 6], [0, 6, 0, 3], [0, 3, 4, 3], [4, 3, 4, 0], [0, 0, 4, 0]],
+  T: [[0, 6, 4, 6], [2, 6, 2, 0]],
+  D: [[0, 0, 0, 6], [0, 6, 3, 6], [3, 6, 4, 5], [4, 5, 4, 1], [4, 1, 3, 0], [
+    3,
+    0,
+    0,
+    0,
+  ]],
 };
 
 /** A bar between two grid points, stretched to close the corners. */
@@ -79,12 +86,16 @@ function wheel(b: Builder): void {
   b.beam([0, 0, -0.08], [0, 0, 0.12], 0.16, [1.35, 0.45, 0.12]); // the hub
 }
 
-/** One mesh per letter of LOGO. */
-export function createLogo(): Mesh[] {
-  return [...LOGO].map((character) => {
+/** One mesh per letter of a word; a space gets a speck that never shows. */
+export function createLetters(word: string): Mesh[] {
+  return [...word].map((character) => {
     const b = createBuilder();
     if (character === "O") wheel(b);
-    else letter(b, STROKES[character] ?? []);
+    else if (STROKES[character]) letter(b, STROKES[character]);
+    else b.face([[0, 0, 0], [0.001, 0, 0], [0, 0.001, 0]], NAVY);
     return b.build();
   });
 }
+
+/** One mesh per letter of LOGO. */
+export const createLogo = () => createLetters(LOGO);

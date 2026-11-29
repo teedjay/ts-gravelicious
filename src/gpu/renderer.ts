@@ -11,6 +11,7 @@ export async function createRenderer(
   canvas: HTMLCanvasElement,
   meshes: readonly Mesh[],
   onError: (message: string) => void,
+  onTop = 0, // the last meshes are drawn over the scene, like titles
 ): Promise<Renderer> {
   // Typed as always present, but missing in unsupported browsers.
   const gpu = navigator.gpu as GPU | undefined;
@@ -206,12 +207,42 @@ export async function createRenderer(
       device.queue.writeBuffer(uniformBuffer, 0, uniforms);
 
       const encoder = device.createCommandEncoder();
+      const scene = objects.length - onTop;
       const pass = encoder.beginRenderPass({
         colorAttachments: [{
           view: targets.color.createView(),
-          resolveTarget: context.getCurrentTexture().createView(),
           clearValue: { r: 0.7, g: 0.84, b: 0.93, a: 1 },
           loadOp: "clear",
+          storeOp: "store", // kept for the pass on top
+        }],
+        depthStencilAttachment: {
+          view: targets.depth.createView(),
+          depthClearValue: 1,
+          depthLoadOp: "clear",
+          depthStoreOp: "discard",
+        },
+      });
+      const draw = (target: GPURenderPassEncoder, from: number, to: number) => {
+        for (let i = from; i < to; i++) {
+          const object = objects[i]!;
+          target.setBindGroup(0, object.bindGroup);
+          target.setVertexBuffer(0, object.geometry.vertices);
+          target.setIndexBuffer(object.geometry.indices, "uint32");
+          target.drawIndexed(object.geometry.count);
+        }
+      };
+      pass.setPipeline(pipeline);
+      draw(pass, 0, scene);
+      pass.setPipeline(skyPipeline);
+      pass.setBindGroup(0, objects[0]!.bindGroup);
+      pass.draw(3);
+      pass.end();
+      // On top: with a fresh depth buffer, so nothing in the scene hides them.
+      const top = encoder.beginRenderPass({
+        colorAttachments: [{
+          view: targets.color.createView(),
+          resolveTarget: context.getCurrentTexture().createView(),
+          loadOp: "load",
           storeOp: "discard",
         }],
         depthStencilAttachment: {
@@ -221,17 +252,9 @@ export async function createRenderer(
           depthStoreOp: "discard",
         },
       });
-      pass.setPipeline(pipeline);
-      for (const object of objects) {
-        pass.setBindGroup(0, object.bindGroup);
-        pass.setVertexBuffer(0, object.geometry.vertices);
-        pass.setIndexBuffer(object.geometry.indices, "uint32");
-        pass.drawIndexed(object.geometry.count);
-      }
-      pass.setPipeline(skyPipeline);
-      pass.setBindGroup(0, objects[0]!.bindGroup);
-      pass.draw(3);
-      pass.end();
+      top.setPipeline(pipeline);
+      draw(top, scene, objects.length);
+      top.end();
       device.queue.submit([encoder.finish()]);
     },
   };
