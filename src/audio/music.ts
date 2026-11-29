@@ -15,7 +15,14 @@ export type Instrument =
   | "boom" // deep, long kick
   | "snare"
   | "clap"
-  | "hat";
+  | "hat"
+  // Amiga tracker style: everything through a bit crusher and a soft filter.
+  | "tracker" // crushed, sliding lead
+  | "choir" // an "aah" choir, held
+  | "slam" // crushed, punchy bass
+  | "thud" // crushed kick
+  | "crack" // crushed snare
+  | "orchestra"; // an orchestra hit
 
 /** Which instrument plays each part of a song. */
 export interface Voices {
@@ -66,6 +73,7 @@ export interface Song {
     kick: boolean;
     snare: number; // gain, 0 for none
     hat: number; // seconds, 0 for none
+    stab?: boolean; // an orchestra hit
   };
 }
 
@@ -360,10 +368,103 @@ const MIDNIGHT_MOOSE: Song = (() => {
   };
 })();
 
+/**
+ * Dark and relentless, with the gritty 8-bit sound of Amiga tracker music:
+ * an F minor chase at 146 BPM with a crushed sliding lead, an "aah" choir,
+ * orchestra hits, a slamming bass and crunchy drums.
+ */
+const BLACK_ICE: Song = (() => {
+  const chase: readonly Phrase[] = [
+    [[0, 77, 3], [3, 80, 3], [6, 84, 2], [8, 82, 2], [10, 80, 2], [12, 77, 4]],
+    [[0, 80, 3], [3, 77, 3], [6, 73, 2], [8, 75, 2], [10, 77, 2], [12, 80, 4]],
+    [[0, 82, 3], [3, 79, 3], [6, 75, 2], [8, 79, 2], [10, 82, 2], [12, 87, 4]],
+    [[0, 84, 6], [6, 83, 1], [7, 84, 1], [8, 88, 4], [12, 84, 2], [14, 79, 2]],
+  ];
+  const climb: readonly Phrase[] = [
+    [[0, 77, 3], [3, 80, 3], [6, 84, 2], [8, 85, 2], [10, 84, 2], [12, 89, 4]],
+    [[0, 89, 4], [4, 87, 2], [6, 85, 2], [8, 84, 4], [12, 80, 4]],
+    [[0, 82, 3], [3, 85, 3], [6, 89, 2], [8, 87, 2], [10, 85, 2], [12, 82, 4]],
+    [[0, 84, 8], [8, 88, 2], [10, 91, 2], [12, 88, 2], [14, 84, 2]],
+  ];
+  const storm: readonly Phrase[] = [
+    [[0, 89, 6], [6, 87, 2], [8, 85, 4], [12, 84, 4]],
+    [[0, 87, 6], [6, 85, 2], [8, 84, 4], [12, 82, 4]],
+    [[0, 80, 2], [2, 82, 2], [4, 84, 2], [6, 85, 2], [8, 89, 8]],
+    [[0, 87, 4], [4, 84, 4], [8, 79, 4], [12, 75, 4]],
+  ];
+  const abyss: readonly Phrase[] = [
+    [[0, 77, 2], [2, 80, 2], [4, 85, 4], [8, 89, 4], [12, 92, 4]],
+    [[0, 94, 4], [4, 92, 2], [6, 89, 2], [8, 85, 4], [12, 82, 4]],
+    [[0, 88, 6], [6, 84, 2], [8, 79, 4], [12, 76, 4]],
+    [[0, 72, 1], [1, 76, 1], [2, 79, 1], [3, 84, 1], [4, 88, 8], [12, 84, 2], [
+      14,
+      79,
+      2,
+    ]],
+  ];
+  return {
+    name: "Black Ice",
+    bpm: 146,
+    voices: {
+      lead: "tracker",
+      chord: "choir",
+      bass: "slam",
+      kick: "thud",
+      snare: "crack",
+    },
+    // Fm Db Eb C, Fm Db Bbm C, Db Eb Fm Cm, Db Bbm C C.
+    harmony: bars<readonly [number, Chord]>(
+      [41, MINOR],
+      [37, MAJOR],
+      [39, MAJOR],
+      [36, MAJOR],
+      [41, MINOR],
+      [37, MAJOR],
+      [46, MINOR],
+      [36, MAJOR],
+      [37, MAJOR],
+      [39, MAJOR],
+      [41, MINOR],
+      [36, MINOR],
+      [37, MAJOR],
+      [46, MINOR],
+      [36, MAJOR],
+      [36, MAJOR],
+    ),
+    melody: [...chase, ...climb, ...storm, ...abyss],
+    // A chugging gallop that breaks into the octave and the minor seventh.
+    bass: [0, 0, 0, null, 0, 0, 0, null, 0, 0, 12, null, 0, 0, 10, 12],
+    groove: (bar, beat) => {
+      const second = bar >= 8;
+      const fill = (bar === 7 || bar === 15) && beat >= 12;
+      return {
+        chord: beat === 0, // the choir holds through the bar
+        // Orchestra hits start each phrase and punch the end of it.
+        stab: (bar % 4 === 0 && beat === 0) || (bar % 4 === 3 && beat === 10),
+        kick: !fill &&
+          (beat % 4 === 0 || (second && (beat === 7 || beat === 15))),
+        snare: fill
+          ? 0.35 + 0.1 * (beat - 12)
+          : beat === 4 || beat === 12
+          ? 0.7
+          : 0,
+        hat: fill
+          ? 0
+          : second
+          ? (beat % 2 === 0 ? 0.04 : 0.025)
+          : beat % 2 === 0
+          ? 0.04
+          : 0,
+      };
+    },
+  };
+})();
+
 export const SONGS: readonly Song[] = [
   SUMMER_BREEZE,
   FJORD_ROCKET,
   MIDNIGHT_MOOSE,
+  BLACK_ICE,
 ];
 
 /** Sixteenths in one loop of a song. */
@@ -435,8 +536,18 @@ export function notesAt(song: Song, step: number): Note[] {
     notes.push({
       instrument: voices.chord,
       midi: root + 24,
-      seconds: sixteenth * 1.6,
-      gain: 0.12,
+      // A choir holds through the bar; an arpeggio stabs.
+      seconds: voices.chord === "choir" ? sixteenth * 16 : sixteenth * 1.6,
+      gain: voices.chord === "choir" ? 0.2 : 0.12,
+      chord,
+    });
+  }
+  if (groove.stab) {
+    notes.push({
+      instrument: "orchestra",
+      midi: root + 12,
+      seconds: 0.45,
+      gain: 0.45,
       chord,
     });
   }
@@ -466,6 +577,22 @@ export function notesAt(song: Song, step: number): Note[] {
 
 let noise: AudioBuffer | undefined;
 const pulses = new Map<number, PeriodicWave>();
+
+// Amiga samples were 8 bits: a stepped curve crushes a voice to that grain.
+const CRUSH = new Float32Array(1024).map((_, i) =>
+  Math.round((i / 511.5 - 1) * 24) / 24
+);
+
+/** A bit crusher and the Amiga's soft low-pass, in front of `out`. */
+function crushed(context: BaseAudioContext, out: AudioNode): AudioNode {
+  const crusher = new WaveShaperNode(context, { curve: CRUSH });
+  const filter = new BiquadFilterNode(context, {
+    type: "lowpass",
+    frequency: 4400,
+  });
+  crusher.connect(filter).connect(out);
+  return crusher;
+}
 
 function noiseOf(context: BaseAudioContext): AudioBuffer {
   if (noise?.sampleRate !== context.sampleRate) {
@@ -671,6 +798,120 @@ export function play(bus: AudioBus, note: Note, time: number): void {
       oscillator(context, hz / 2, time, stop, "triangle").connect(sub)
         .connect(filter);
       filter.connect(out);
+      break;
+    }
+    case "tracker": {
+      // A square and a saw, crushed, sliding in, with a late vibrato.
+      const out = crushed(context, envelope(bus, time, note, 0.006, 0.8, 0.15));
+      const vibrato = oscillator(context, 5.5, time, stop, "sine");
+      const depth = new GainNode(context, { gain: 0 });
+      depth.gain.setValueAtTime(0, time + 0.2);
+      depth.gain.linearRampToValueAtTime(hz * 0.018, time + 0.5);
+      vibrato.connect(depth);
+      const from = midiToHz(note.from ?? note.midi);
+      const glide = note.from === undefined ? 0.001 : 0.05;
+      for (const wave of ["square", "sawtooth"] as const) {
+        const voice = oscillator(context, from, time, stop, wave);
+        voice.frequency.setValueAtTime(from, time);
+        voice.frequency.exponentialRampToValueAtTime(hz, time + glide);
+        depth.connect(voice.frequency);
+        const level = new GainNode(context, { gain: 0.45 });
+        voice.connect(level).connect(out);
+      }
+      break;
+    }
+    case "choir": {
+      // Detuned saws through the resonances of an "aah": the Amiga choir.
+      const out = crushed(context, envelope(bus, time, note, 0.25, 0.85, 0.5));
+      const vowel = [700, 1150, 2600].map((frequency) => {
+        const formant = new BiquadFilterNode(context, {
+          type: "bandpass",
+          frequency,
+          Q: 7,
+        });
+        formant.connect(out);
+        return formant;
+      });
+      for (const semitones of (note.chord ?? [0]).slice(0, 3)) {
+        for (const detune of [-12, 12]) {
+          const saw = oscillator(
+            context,
+            hz * 2 ** (semitones / 12),
+            time,
+            stop,
+            "sawtooth",
+          );
+          saw.detune.value = detune;
+          for (const formant of vowel) saw.connect(formant);
+        }
+      }
+      break;
+    }
+    case "slam": {
+      // A crushed saw bass plucked by a fast filter.
+      const out = crushed(context, envelope(bus, time, note, 0.002, 0.6, 0.04));
+      const filter = new BiquadFilterNode(context, { type: "lowpass", Q: 3 });
+      filter.frequency.setValueAtTime(hz * 16, time);
+      filter.frequency.exponentialRampToValueAtTime(hz * 2.5, time + 0.07);
+      oscillator(context, hz, time, stop, "sawtooth").connect(filter)
+        .connect(out);
+      break;
+    }
+    case "orchestra": {
+      // Many saws on the chord at once, a burst of noise, and a falling
+      // filter: the orchestra hit every tracker had.
+      const out = crushed(context, envelope(bus, time, note, 0.003, 0.5, 0.3));
+      const filter = new BiquadFilterNode(context, { type: "lowpass", Q: 1 });
+      filter.frequency.setValueAtTime(7000, time);
+      filter.frequency.exponentialRampToValueAtTime(900, time + 0.4);
+      filter.connect(out);
+      for (const octave of [0, 12, 24]) {
+        for (const semitones of (note.chord ?? [0]).slice(0, 3)) {
+          const saw = oscillator(
+            context,
+            hz * 2 ** ((octave + semitones) / 12),
+            time,
+            stop,
+            "sawtooth",
+          );
+          saw.detune.value = (octave - 12) * 0.6;
+          const quiet = new GainNode(context, { gain: 0.25 });
+          saw.connect(quiet).connect(filter);
+        }
+      }
+      const burst = new GainNode(context, { gain: 0.5 });
+      burst.gain.setTargetAtTime(0, time + 0.02, 0.03);
+      noiseSource(context, time, time + 0.2).connect(burst).connect(filter);
+      break;
+    }
+    case "thud": {
+      // A crushed kick that drops deep.
+      const out = crushed(context, envelope(bus, time, note, 0.001, 0.8, 0.18));
+      const body = oscillator(context, 140, time, stop, "sine");
+      body.frequency.setValueAtTime(140, time);
+      body.frequency.exponentialRampToValueAtTime(42, time + 0.22);
+      body.connect(out);
+      const click = new GainNode(context, { gain: 0.6 });
+      click.gain.setTargetAtTime(0, time + 0.003, 0.003);
+      noiseSource(context, time, time + 0.02).connect(click).connect(out);
+      break;
+    }
+    case "crack": {
+      // A crushed snare: a snap of noise over a short, low tone.
+      const out = crushed(
+        context,
+        envelope(bus, time, note, 0.001, 0.35, 0.14),
+      );
+      const snap = new BiquadFilterNode(context, {
+        type: "bandpass",
+        frequency: 1800,
+        Q: 0.8,
+      });
+      noiseSource(context, time, stop).connect(snap).connect(out);
+      const tone = oscillator(context, 190, time, time + 0.1, "triangle");
+      tone.frequency.setValueAtTime(190, time);
+      tone.frequency.exponentialRampToValueAtTime(120, time + 0.08);
+      tone.connect(out);
       break;
     }
     case "boom": {

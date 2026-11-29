@@ -41,6 +41,31 @@
     #style {
       top: 12px;
       right: 12px;
+      opacity: 0;
+      transition: opacity 0.6s ease;
+    }
+    #style.shown {
+      opacity: 1;
+    }
+    /* Paused: big outlined words in the middle of the screen. */
+    #pause {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: rgba(18, 32, 64, 0.35);
+      font: 900 30px "Arial Black", "Segoe UI Black", system-ui, sans-serif;
+      color: #fff;
+      text-shadow: -3px -3px 0 #12202b, 3px -3px 0 #12202b, -3px 3px 0 #12202b,
+        3px 3px 0 #12202b, 0 6px 0 #12202b;
+    }
+    #pause b {
+      font-size: 64px;
+      color: #ffd21a;
+      margin-bottom: 12px;
     }
     #hud {
       top: 12px;
@@ -60,7 +85,8 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding-top: 6vh;
+      justify-content: flex-end;
+      padding-bottom: 12vh;
       background: radial-gradient(ellipse at 50% 30%, rgba(255, 255, 255, 0.35),
         rgba(255, 255, 255, 0) 60%);
       transition: opacity 0.6s ease, transform 0.6s ease;
@@ -70,82 +96,132 @@
       transform: scale(1.08);
       pointer-events: none;
     }
-    #logo {
-      width: min(92vw, 820px);
-      height: auto;
-      overflow: visible;
-      filter: drop-shadow(0 6px 0 rgba(18, 32, 64, 0.35));
+    /* Over the 3D logo: the tagline and twinkling stars, placed each frame. */
+    #tagline {
+      position: fixed;
+      left: 0;
+      top: 0;
+      translate: -50% 0;
+      font: 900 22px system-ui, sans-serif;
+      letter-spacing: 9px;
+      color: #fff;
+      white-space: nowrap;
+      text-shadow: -2px -2px 0 #12202b, 2px -2px 0 #12202b, -2px 2px 0 #12202b,
+        2px 2px 0 #12202b, 0 4px 0 #12202b;
     }
-    #logo .letters {
-      font: 900 124px "Arial Black", "Segoe UI Black", Impact, system-ui,
-        sans-serif;
-      paint-order: stroke;
-      stroke: #1b2340;
-      stroke-width: 16px;
-      stroke-linejoin: round;
+    /* One word at a time, then a pause before it starts over. */
+    #tagline span {
+      position: absolute;
+      left: 0;
+      translate: -50% 0;
+      opacity: 0;
+      animation: word 5.2s ease-out infinite;
     }
-    #logo .spin {
-      transform-box: fill-box;
-      transform-origin: center;
-      animation: spin 2.4s linear infinite;
+    #tagline span:nth-child(2) {
+      animation-delay: 1.2s;
     }
-    #logo .chainring {
-      animation-duration: 4.8s;
+    #tagline span:nth-child(3) {
+      animation-delay: 2.4s;
     }
-    @keyframes spin {
-      to {
-        rotate: 360deg;
-      }
-    }
-    #logo .chain {
-      animation: chain 0.6s linear infinite;
-    }
-    @keyframes chain {
-      to {
-        stroke-dashoffset: -24;
-      }
-    }
-    #logo .shine {
-      animation: shine 3.2s ease-in-out infinite;
-    }
-    @keyframes shine {
+    @keyframes word {
       0% {
-        transform: translateX(-260px);
+        opacity: 0;
+        scale: 0.6;
       }
-      55%,
+      4% {
+        opacity: 1;
+        scale: 1.15;
+      }
+      8% {
+        scale: 1;
+      }
+      19% {
+        opacity: 1;
+      }
+      23%,
       100% {
-        transform: translateX(1000px);
+        opacity: 0;
       }
     }
-    #logo .sparkle {
-      transform-box: fill-box;
-      transform-origin: center;
-      scale: 0;
-      animation: twinkle 2.6s ease-in-out infinite;
+    /* Stardust drifts up off the logo and fades. */
+    /* A comic sound word for a hard stop. */
+    .comic {
+      position: fixed;
+      translate: -50% -100%;
+      font: 900 44px "Arial Black", "Comic Sans MS", system-ui, sans-serif;
+      color: #ffd21a;
+      letter-spacing: 2px;
+      text-shadow: -3px -3px 0 #12202b, 3px -3px 0 #12202b, -3px 3px 0 #12202b,
+        3px 3px 0 #12202b, 0 6px 0 #d0202a;
+      pointer-events: none;
+      animation: comic 1.1s ease-out forwards;
     }
-    @keyframes twinkle {
-      0%,
-      60%,
+    @keyframes comic {
+      0% {
+        opacity: 0;
+        scale: 0.3;
+      }
+      12% {
+        opacity: 1;
+        scale: 1.35;
+      }
+      22% {
+        scale: 1;
+      }
+      70% {
+        opacity: 1;
+      }
       100% {
+        opacity: 0;
+        scale: 1.1;
+        transform: translateY(-40px);
+      }
+    }
+    .stardust {
+      position: fixed;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 0 6px 2px rgba(255, 230, 140, 0.8);
+      pointer-events: none;
+      animation: stardust 2.4s ease-out forwards;
+    }
+    @keyframes stardust {
+      0% {
+        opacity: 0;
+        transform: translate(0, 0);
+      }
+      20% {
+        opacity: 1;
+      }
+      100% {
+        opacity: 0;
+        transform: translate(var(--dx), -70px);
+      }
+    }
+    .star {
+      position: fixed;
+      translate: -50% -50%;
+      font: 900 30px system-ui, sans-serif;
+      color: #fff;
+      text-shadow: 0 0 8px #fff, 0 0 18px #ffd21a;
+      pointer-events: none;
+      animation: star 1.1s ease-in-out forwards;
+    }
+    @keyframes star {
+      0% {
         scale: 0;
         rotate: 0deg;
       }
-      75% {
+      45% {
         scale: 1;
-        rotate: 45deg;
+        rotate: 60deg;
       }
-      90% {
-        scale: 0.3;
-        rotate: 90deg;
+      100% {
+        scale: 0;
+        rotate: 140deg;
       }
-    }
-    #logo .tagline {
-      font: 800 26px system-ui, sans-serif;
-      letter-spacing: 9px;
-      fill: #fff;
-      paint-order: stroke;
-      stroke: #1b2340;
-      stroke-width: 6px;
     }
     .panel {
       margin-top: 2vh;
@@ -183,6 +259,50 @@
     }
     .panel .value {
       color: #1238c8;
+    }
+    /* The main menu has no box: big outlined words over the scene. */
+    #main-menu.panel {
+      min-width: 0;
+      padding: 0;
+      border: none;
+      background: none;
+      box-shadow: none;
+    }
+    #main-menu .item {
+      justify-content: center;
+      align-items: baseline;
+      gap: 14px;
+      padding: 2px 28px;
+      font: 900 40px "Arial Black", "Segoe UI Black", system-ui, sans-serif;
+      color: #fff;
+      text-shadow: -3px -3px 0 #12202b, 3px -3px 0 #12202b, -3px 3px 0 #12202b,
+        3px 3px 0 #12202b, 0 6px 0 #12202b;
+      transition: scale 0.15s ease, color 0.15s ease;
+    }
+    #main-menu .item.chosen {
+      background: none;
+      box-shadow: none;
+      color: #ffd21a;
+      scale: 1.15;
+    }
+    #main-menu .item.chosen::before,
+    #main-menu .item.chosen::after {
+      content: "\25B6";
+      margin: 0;
+      font-size: 0.6em;
+    }
+    #main-menu .item.chosen::after {
+      content: "\25C0";
+      order: 3;
+    }
+    #main-menu .value {
+      font-size: 0.45em;
+      color: #bfe3ff;
+    }
+    #main-menu .keys {
+      color: #fff;
+      font-size: 15px;
+      text-shadow: 0 1px 3px #12202b, 0 0 2px #12202b;
     }
     .panel .keys {
       margin-top: 10px;
@@ -422,74 +542,12 @@
     <div id="fps"></div>
     <div id="hud"></div>
     <div id="style"></div>
+    <div id="pause" hidden>
+      <b>PAUSED</b><span>Q to quit</span><span>ESC to continue</span>
+    </div>
     <div id="start" hidden>
-      <svg id="logo" viewBox="0 0 900 290" role="img" aria-label="Gravelicious">
-        <defs>
-          <linearGradient id="paint" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#fff27a" />
-            <stop offset="0.45" stop-color="#ffb21a" />
-            <stop offset="1" stop-color="#ff5a1f" />
-          </linearGradient>
-          <linearGradient id="gleam" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0" stop-color="#fff" stop-opacity="0" />
-            <stop offset="0.5" stop-color="#fff" stop-opacity="0.85" />
-            <stop offset="1" stop-color="#fff" stop-opacity="0" />
-          </linearGradient>
-          <clipPath id="word">
-            <text x="20" y="190" textLength="590"
-              lengthAdjust="spacingAndGlyphs" class="letters">GRAVELICI</text>
-            <text x="742" y="190" textLength="140"
-              lengthAdjust="spacingAndGlyphs" class="letters">US</text>
-          </clipPath>
-          <path id="star" d="M0-18 4-4 18 0 4 4 0 18-4 4-18 0-4-4Z"
-            fill="#fff" />
-        </defs>
-        <!-- The chain runs from the chainring to the wheel under the word. -->
-        <path class="chain" d="M78 232 H676" stroke="#1b2340" stroke-width="12"
-          stroke-dasharray="14 10" stroke-linecap="round" />
-        <path class="chain" d="M78 232 H676" stroke="#c9ced8" stroke-width="5"
-          stroke-dasharray="14 10" />
-        <g class="spin chainring">
-          <circle cx="78" cy="232" r="34" fill="#c9ced8" stroke="#1b2340"
-            stroke-width="6" stroke-dasharray="7 4" />
-          <circle cx="78" cy="232" r="16" fill="#ff5a1f" stroke="#1b2340"
-            stroke-width="5" />
-        </g>
-        <text x="20" y="190" textLength="590" lengthAdjust="spacingAndGlyphs"
-          class="letters" fill="url(#paint)">GRAVELICI</text>
-        <text x="742" y="190" textLength="140" lengthAdjust="spacingAndGlyphs"
-          class="letters" fill="url(#paint)">US</text>
-        <!-- The O is a spinning gravel wheel. -->
-        <g class="spin">
-          <circle cx="676" cy="146" r="56" fill="#ffe9b0" stroke="#1b2340"
-            stroke-width="16" />
-          <circle cx="676" cy="146" r="56" fill="none" stroke="#ff8a1a"
-            stroke-width="5" stroke-dasharray="6 9" />
-          <g stroke="#1b2340" stroke-width="5">
-            <path d="M676 98V194M628 146H724M642 112 710 180M710 112 642 180" />
-          </g>
-          <circle cx="676" cy="146" r="11" fill="#ff5a1f" stroke="#1b2340"
-            stroke-width="5" />
-        </g>
-        <!-- A shine sweeps over the letters. -->
-        <g clip-path="url(#word)">
-          <rect class="shine" x="0" y="40" width="160" height="200"
-            fill="url(#gleam)" transform="skewX(-20)" />
-        </g>
-        <use href="#star" x="64" y="70" class="sparkle" />
-        <use href="#star" x="310" y="58" class="sparkle"
-          style="animation-delay: 0.7s" />
-        <use href="#star" x="540" y="196" class="sparkle"
-          style="animation-delay: 1.3s" />
-        <use href="#star" x="722" y="96" class="sparkle"
-          style="animation-delay: 1.9s" />
-        <use href="#star" x="868" y="80" class="sparkle"
-          style="animation-delay: 0.4s" />
-        <use href="#star" x="196" y="200" class="sparkle"
-          style="animation-delay: 2.2s" />
-        <text x="450" y="280" text-anchor="middle"
-          class="tagline">DOWNHILL &#183; GRAVEL &#183; JOY</text>
-      </svg>
+      <div
+        id="tagline"><span>DOWNHILL</span><span>GRAVEL</span><span>JOY</span></div>
       <div id="main-menu" class="panel"></div>
       <div id="music-panel" class="panel" hidden>
         <h2>Music</h2>
@@ -502,8 +560,8 @@
       <div class="fill"></div><b>Blue<i>Cow</i><small>ENERGY</small></b>
     </div>
     <div id="hint" hidden>
-      W pedal &middot; S brake &middot; A/D steer
-      &middot; Space jump &middot; M music &middot; R restart
+      W or &uarr; pedal &middot; S or &darr; brake &middot; A/D or &larr;/&rarr; steer
+      &middot; Space jump &middot; M music &middot; R restart &middot; Esc pause
       &middot; 1-3 scenery
     </div>
     <div id="error" role="alert" hidden></div>

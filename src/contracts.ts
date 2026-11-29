@@ -156,15 +156,17 @@ export interface FrameState {
   /**
    * One per mesh, in this order: world, shadow, bike, crank, rear and front
    * wheel, the BODY_PARTS, then DUST_COUNT puffs each of gravel dust, dirt
-   * dust, water and mud (DUSTS), STREAK_COUNT wind streaks, and RUNNER_COUNT
-   * runners in the order of Level.runners.
+   * dust, water and mud (DUSTS), STREAK_COUNT wind streaks, RUNNER_COUNT
+   * runners in the order of Level.runners, and one per letter of LOGO.
    */
   readonly poses: readonly Pose[];
 }
 
 export const DUSTS = ["gravel", "dirt", "water", "mud"] as const;
-export const DUST_COUNT = 80; // per kind of dust
+export const DUST_COUNT = 100; // per kind of dust
 export const RUNNER_COUNT = 80;
+/** The title, letter by letter, in 3D over the start. */
+export const LOGO = "GRAVELICIOUS";
 export const STREAK_COUNT = 48; // half of them only in turbo
 
 /** Bike dimensions (meters) shared by the meshes and the poses. */

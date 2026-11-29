@@ -3,9 +3,12 @@ import { assert, assertNear } from "./assert.ts";
 
 Deno.test("MIDI 69 is 440 Hz", () => assertNear(midiToHz(69), 440));
 
-Deno.test("three songs, Summer Breeze first, each with its own sound", () => {
-  assert(SONGS.length === 3 && SONGS[0]!.name === "Summer Breeze");
-  assert(new Set(SONGS.map((song) => song.name)).size === 3);
+Deno.test("four songs, Summer Breeze first, each with its own sound", () => {
+  assert(SONGS.length === 4 && SONGS[0]!.name === "Summer Breeze");
+  assert(new Set(SONGS.map((song) => song.name)).size === 4);
+  const ice = SONGS.find((song) => song.name === "Black Ice")!;
+  const others = SONGS.filter((song) => song !== ice);
+  assert(others.every((song) => song.voices.lead !== ice.voices.lead));
   const rocket = SONGS.find((song) => song.name === "Fjord Rocket")!;
   assert(rocket.voices.lead !== SONGS[0]!.voices.lead, "Same lead");
   assert(rocket.voices.bass !== SONGS[0]!.voices.bass, "Same bass");
@@ -30,6 +33,8 @@ Deno.test("every note in every song is audible and well formed", () => {
     }
     // Every voice the song chose plays, and nothing else does.
     const voices = new Set([...Object.values(song.voices), "hat"]);
+    const stabs = counts.has("orchestra");
+    if (stabs) voices.add("orchestra"); // hits come from the groove
     for (const voice of voices) {
       assert(counts.has(voice), `${song.name} has no ${voice}`);
     }

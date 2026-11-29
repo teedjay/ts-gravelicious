@@ -419,3 +419,85 @@ export function startTurbo(bus: AudioBus): () => void {
     for (const node of [source, sweep, swirl]) node.stop(end + 2);
   };
 }
+
+/** A braking sound that follows the bike; see startBrake. */
+export interface BrakeSound {
+  /** Speed in m/s; a skid squeals harder. */
+  set(speed: number, skid: boolean): void;
+  stop(): void;
+}
+
+/**
+ * Braking on gravel: a crackling crunch under a tire squeal that rises with
+ * speed and screams in a skid. Fades out on stop.
+ */
+export function startBrake(bus: AudioBus): BrakeSound {
+  const { context } = bus;
+  const now = context.currentTime;
+  const out = place(bus, 0, 0);
+  out.gain.setTargetAtTime(1, now, 0.02);
+  // Crunch: gravel noise, chopped into crackle by a fast, uneven flutter.
+  const crunch = new GainNode(context, { gain: 0 });
+  const grit = new BiquadFilterNode(context, {
+    type: "bandpass",
+    frequency: 1400,
+    Q: 0.9,
+  });
+  const source = new AudioBufferSourceNode(context, {
+    buffer: noiseOf(context),
+    loop: true,
+  });
+  const chop = new GainNode(context, { gain: 0.6 });
+  const flutter = new OscillatorNode(context, {
+    type: "square",
+    frequency: 23,
+  });
+  const wobble = new OscillatorNode(context, { frequency: 7 });
+  const wobbleDepth = new GainNode(context, { gain: 9 });
+  wobble.connect(wobbleDepth).connect(flutter.frequency);
+  const flutterDepth = new GainNode(context, { gain: 0.4 });
+  flutter.connect(flutterDepth).connect(chop.gain);
+  source.connect(grit).connect(chop).connect(crunch).connect(out);
+  const rumble = new BiquadFilterNode(context, {
+    type: "lowpass",
+    frequency: 300,
+  });
+  const rumbleLevel = new GainNode(context, { gain: 0 });
+  source.connect(rumble).connect(rumbleLevel).connect(out);
+  // Squeal: two partials of a rubber whine, with a nervous vibrato.
+  const squeal = new GainNode(context, { gain: 0 });
+  const whine = new OscillatorNode(context, {
+    type: "triangle",
+    frequency: 2200,
+  });
+  const overtone = new OscillatorNode(context, {
+    type: "sine",
+    frequency: 3300,
+  });
+  const shake = new OscillatorNode(context, { frequency: 11 });
+  const shakeDepth = new GainNode(context, { gain: 45 });
+  shake.connect(shakeDepth).connect(whine.frequency);
+  const overtoneLevel = new GainNode(context, { gain: 0.4 });
+  whine.connect(squeal);
+  overtone.connect(overtoneLevel).connect(squeal);
+  squeal.connect(out);
+  const sources = [source, flutter, wobble, whine, overtone, shake];
+  for (const node of sources) node.start(now);
+  return {
+    set(speed, skid) {
+      const t = context.currentTime;
+      const fast = Math.min(1, speed / 25);
+      crunch.gain.setTargetAtTime(0.25 + 0.55 * fast, t, 0.05);
+      rumbleLevel.gain.setTargetAtTime(0.5 * fast, t, 0.05);
+      squeal.gain.setTargetAtTime(fast * (skid ? 0.22 : 0.09), t, 0.06);
+      whine.frequency.setTargetAtTime(1500 + 1100 * fast, t, 0.1);
+      overtone.frequency.setTargetAtTime(2250 + 1650 * fast, t, 0.1);
+    },
+    stop() {
+      const t = context.currentTime;
+      out.gain.cancelScheduledValues(t);
+      out.gain.setTargetAtTime(0, t, 0.08);
+      for (const node of sources) node.stop(t + 0.6);
+    },
+  };
+}

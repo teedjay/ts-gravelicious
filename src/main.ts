@@ -8,11 +8,13 @@ import {
   createStreak,
   createWheel,
 } from "./art/bike.ts";
+import { createLogo } from "./art/logo.ts";
 import { createRunner } from "./art/runners.ts";
 import { createWorld, STYLES } from "./art/world.ts";
 import { createAudioBus } from "./audio/bus.ts";
 import { type MusicPlayer, SONGS, startMusic } from "./audio/music.ts";
 import {
+  type BrakeSound,
   playCall,
   playHit,
   playJump,
@@ -20,6 +22,7 @@ import {
   playSplash,
   playSquelch,
   playStruck,
+  startBrake,
   startTurbo,
 } from "./audio/sfx.ts";
 import {
@@ -137,6 +140,11 @@ const KEYS = new Map<string, keyof typeof input>([
   ["KeyD", "right"],
   ["KeyS", "brake"],
   ["Space", "jump"],
+  // The arrow keys do the same as WASD.
+  ["ArrowUp", "hard"],
+  ["ArrowLeft", "left"],
+  ["ArrowRight", "right"],
+  ["ArrowDown", "brake"],
 ]);
 
 function hudText({ time, speed, p, finished }: Ride, length: number): string {
@@ -162,6 +170,11 @@ function runnerMeshes(level: Level, style: number): Mesh[] {
 // After the world, shadow, bike, crank, wheels and body.
 const FIRST_DUST = 6 + BODY_PARTS.length;
 const FIRST_RUNNER = FIRST_DUST + DUSTS.length * DUST_COUNT + STREAK_COUNT;
+const FIRST_LETTER = FIRST_RUNNER + RUNNER_COUNT;
+const LOGO_EXIT_MS = 700; // the logo flies away as the game starts
+const STAR_MS = 220; // between twinkles on the logo
+const SPARK_MS = 90; // between bursts of sparks off it
+const DUST_MS = 45; // between grains of stardust
 
 // Features for difficulty levels, switched in the start menu.
 const features: { -readonly [K in keyof Features]: boolean } = {
@@ -210,6 +223,7 @@ const CHEERS = [
 const BUBBLE_MS = 1900;
 const POP_MS = 1180; // when a bubble bursts into smoke
 const CAN_FLIGHT_MS = 900;
+const SKIDS = ["SKRRRT!", "SCREEECH!", "SKIDDD!", "ERRRK!"];
 const SPARKS_PER_SECOND = 28;
 const DROP_MS = 1800;
 
@@ -245,11 +259,37 @@ async function start(): Promise<void> {
     ...dustMeshes(style),
     ...Array<Mesh>(STREAK_COUNT).fill(createStreak()),
     ...runnerMeshes(level, style),
+    ...createLogo(),
   ], fail);
   let frameOf = createFramer(level);
   const fps = createFpsCounter();
-  styleLabel.textContent = STYLES[style]!;
   let ride = startRide(level);
+  let paused = false;
+  const pauseBox = document.getElementById("pause")!;
+  let hideStyle = 0;
+
+  /** The scenery's name shows for a moment after a change, then fades. */
+  function showStyle(): void {
+    styleLabel.textContent = STYLES[style]!;
+    styleLabel.classList.add("shown");
+    clearTimeout(hideStyle);
+    hideStyle = setTimeout(() => styleLabel.classList.remove("shown"), 2500);
+  }
+
+  function setPaused(on: boolean): void {
+    paused = on;
+    pauseBox.hidden = !on;
+    for (const key of KEYS.values()) input[key] = false;
+  }
+
+  /** Back to the start screen, with the logo, and the ride starts over. */
+  function quit(): void {
+    setPaused(false);
+    ride = startRide(level);
+    startScreen.classList.remove("leaving");
+    startScreen.hidden = false;
+    open("menu");
+  }
   let previous: number | undefined;
   let nextHud = 0;
   // Bubbles over the rider, or over a barking dog (its runner index).
@@ -352,8 +392,8 @@ async function start(): Promise<void> {
     const keys = document.createElement("div");
     keys.className = "keys";
     keys.textContent = which === "menu"
-      ? "\u2191 \u2193 choose \u00B7 Space or Enter select"
-      : "\u2191 \u2193 choose \u00B7 Space or Enter select \u00B7 Esc back";
+      ? "\u2191 \u2193 or W S choose \u00B7 Space or Enter select"
+      : "\u2191 \u2193 or W S choose \u00B7 Space or Enter select \u00B7 Esc back";
     panel.append(keys);
   }
 
@@ -371,6 +411,8 @@ async function start(): Promise<void> {
 
   function open(next: keyof typeof panels): void {
     screen = next;
+    // The tagline would sit behind a panel.
+    document.getElementById("tagline")!.hidden = next !== "menu";
     for (const [name, panel] of Object.entries(panels)) {
       panel.hidden = name !== next;
     }
@@ -380,16 +422,72 @@ async function start(): Promise<void> {
   /** The logo and menu fade away; the clock starts with the first pedal stroke. */
   function begin(): void {
     screen = "ride";
+    begun = performance.now();
     startScreen.classList.add("leaving");
     setTimeout(() => startScreen.hidden = true, 600);
+  }
+
+  let begun = 0;
+  let nextStar = 0, nextSpark = 0, nextDust = 0;
+  const tagline = document.getElementById("tagline")!;
+
+  /** The tagline sits under the 3D logo, and stars twinkle on its letters. */
+  function decorateLogo(state: FrameState, now: number): void {
+    const letters = state.poses.slice(FIRST_LETTER);
+    const middle = letters.slice(4, 8);
+    const x = middle.reduce((sum, pose) => sum + pose.x, 0) / middle.length;
+    const y = middle.reduce((sum, pose) => sum + pose.y, 0) / middle.length;
+    const z = middle.reduce((sum, pose) => sum + pose.z, 0) / middle.length;
+    const under = renderer.project(x, y - 1.9, z);
+    if (under) {
+      tagline.style.left = `${under[0]}px`;
+      tagline.style.top = `${under[1]}px`;
+    }
+    if (screen === "ride") return;
+    // Stars twinkle, sparks fly off the letters and stardust drifts up.
+    const spot = () => {
+      const letter = letters[Math.floor(Math.random() * letters.length)];
+      return letter && renderer.project(letter.x, letter.y, letter.z);
+    };
+    const particle = (
+      kind: string,
+      at: readonly [number, number],
+      spread: number,
+    ) => {
+      const element = document.createElement("div");
+      element.className = kind;
+      element.style.left = `${at[0] + (Math.random() - 0.5) * spread}px`;
+      element.style.top = `${at[1] + (Math.random() - 0.5) * spread}px`;
+      element.style.setProperty("--dx", `${(Math.random() - 0.5) * 120}px`);
+      element.style.setProperty("--dy", `${-20 - Math.random() * 80}px`);
+      document.body.append(element);
+      setTimeout(() => element.remove(), 2500);
+      return element;
+    };
+    if (now >= nextStar) {
+      nextStar = now + STAR_MS;
+      const at = spot();
+      if (at) particle("star", at, 60).textContent = "\u2726";
+    }
+    if (now >= nextSpark) {
+      nextSpark = now + SPARK_MS;
+      const at = spot();
+      if (at) { for (let i = 0; i < 3; i++) particle("spark", at, 30); }
+    }
+    if (now >= nextDust) {
+      nextDust = now + DUST_MS;
+      const at = spot();
+      if (at) particle("stardust", at, 90);
+    }
   }
 
   /** Arrows, Space, Enter and Esc drive the start screen. */
   function steerMenu(code: string): boolean {
     if (screen === "ride") return false;
     const list = items[screen];
-    if (code === "ArrowUp" || code === "ArrowDown") {
-      const step = code === "ArrowUp" ? -1 : 1;
+    const up = code === "ArrowUp" || code === "KeyW";
+    if (up || code === "ArrowDown" || code === "KeyS") {
+      const step = up ? -1 : 1;
       chosen[screen] = (chosen[screen] + step + list.length) % list.length;
     } else if (code === "Space" || code === "Enter" || code === "NumpadEnter") {
       list[chosen[screen]]!.act();
@@ -536,6 +634,34 @@ async function start(): Promise<void> {
 
   let sparkDebt = 0;
   let stopTurbo: (() => void) | undefined;
+  let brakeSound: BrakeSound | undefined;
+
+  /** Brakes screech and crunch, and a hard stop gets a comic sound word. */
+  function brakeEffects(state: FrameState, before: Ride, now: number): void {
+    const braking = ride.braking && ride.speed > 1 && !paused;
+    try {
+      if (braking && !brakeSound && audio) brakeSound = startBrake(audio);
+      if (braking) brakeSound?.set(ride.speed, ride.skid);
+      if (!braking && brakeSound) {
+        brakeSound.stop();
+        brakeSound = undefined;
+      }
+    } catch (error) {
+      console.warn("Audio unavailable:", error);
+    }
+    if (!braking || before.braking || ride.speed < 8) return;
+    const rider = state.poses[2]!;
+    const at = renderer.project(rider.x, rider.y + 0.6, rider.z);
+    if (!at) return;
+    const word = document.createElement("div");
+    word.className = "comic";
+    word.textContent = SKIDS[Math.floor(now / 7) % SKIDS.length]!;
+    word.style.left = `${at[0] + (Math.random() - 0.5) * 120}px`;
+    word.style.top = `${at[1]}px`;
+    word.style.rotate = `${(Math.random() - 0.5) * 24}deg`;
+    document.body.append(word);
+    setTimeout(() => word.remove(), 1100);
+  }
 
   /** The turbo whoosh plays while the turbo lasts, and fades when it ends. */
   function turboSound(on: boolean): void {
@@ -601,10 +727,13 @@ async function start(): Promise<void> {
     const dt = (now - (previous ?? now)) / 1000;
     previous = now;
     const before = ride;
-    ride = advance(ride, input, level, Math.min(dt, 0.1));
+    if (!paused) ride = advance(ride, input, level, Math.min(dt, 0.1));
     playEvents(before, ride);
     if (ride.water && !before.water) splashScreen();
-    const state = frameOf(ride, now / 1000);
+    const title = screen === "ride"
+      ? Math.max(0, 1 - (now - begun) / LOGO_EXIT_MS)
+      : 1;
+    const state = frameOf(ride, now / 1000, title);
     renderer.render(state);
     sounds(state, before);
     for (const struck of ride.struck.slice(before.struck.length)) {
@@ -614,11 +743,13 @@ async function start(): Promise<void> {
     }
     bark(Math.min(dt, 0.1), now);
     moveBubbles(state, now);
+    if (title > 0) decorateLogo(state, now);
     turboCan.hidden = ride.turbo <= 0 || now < canLands;
     document.body.classList.toggle("turbo", ride.turbo > 0);
     turboFill.style.height = `${ride.turbo / TURBO_SECONDS * 100}%`;
     if (!turboCan.hidden) fizz(Math.min(dt, 0.1));
-    turboSound(ride.turbo > 0);
+    turboSound(ride.turbo > 0 && !paused);
+    brakeEffects(state, before, now);
     if (now >= nextHud) {
       nextHud = now + HUD_INTERVAL;
       hud.textContent = hudText(ride, level.length);
@@ -636,6 +767,16 @@ async function start(): Promise<void> {
     if (KEYS.has(event.code)) event.preventDefault();
     if (event.repeat) return;
     startAudio();
+    // In a ride, Esc pauses and resumes; while paused, Q quits to the menu.
+    if (screen === "ride" && event.code === "Escape") {
+      setPaused(!paused);
+      event.preventDefault();
+      return;
+    }
+    if (paused) {
+      if (event.code === "KeyQ") quit();
+      return;
+    }
     if (steerMenu(event.code)) {
       event.preventDefault();
       return;
@@ -650,7 +791,7 @@ async function start(): Promise<void> {
         renderer.setMesh(FIRST_DUST + i, mesh)
       );
       setRunnerMeshes();
-      styleLabel.textContent = STYLES[style]!;
+      showStyle();
     }
     if (event.code === "KeyR") ride = startRide(level);
     if (event.code === "KeyM") toggleMusic();

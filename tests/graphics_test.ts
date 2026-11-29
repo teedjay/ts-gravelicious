@@ -1,4 +1,5 @@
 import { createBuilder, type Vec3 } from "../src/art/builder.ts";
+import { createLogo } from "../src/art/logo.ts";
 import { createRunner } from "../src/art/runners.ts";
 import {
   createBike,
@@ -10,6 +11,7 @@ import {
 import { createWorld, STYLES } from "../src/art/world.ts";
 import {
   FLOATS_PER_VERTEX,
+  LOGO,
   type Mesh,
   MOTION,
   packMotion,
@@ -83,6 +85,7 @@ Deno.test("meshes are finite, and the terrain faces up", () => {
       ...createBody(),
       createWheel(),
       ...STYLES.flatMap((_, style) => createDust(style)),
+      ...createLogo(),
       ...createLevel(1).runners.slice(0, 12).map((r) => createRunner(r, 0)),
       ...(["rabbit", "owl", "bear", "moose", "fan"] as const).map((kind) =>
         createRunner({ ...createLevel(1).runners[0]!, kind }, 2)
@@ -169,4 +172,10 @@ Deno.test("poses point, lean and spin the right way", () => {
   assert(at({ tilt: 0.5 }, [0, -1, 0])[0] > 0, "tilt moves the end right");
   assert(at({ spin: -0.5 }, [0, 1, 0])[2] < 0, "negative spin rolls forward");
   assertNear(at({ offsetY: 2, spin: 1 }, [0, 0, 0])[1], 2);
+});
+
+Deno.test("the logo has a mesh for every letter", () => {
+  const letters = createLogo();
+  assert(letters.length === LOGO.length);
+  assert(letters.every((mesh) => mesh.indices.length > 0));
 });

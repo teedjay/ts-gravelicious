@@ -6,6 +6,7 @@ import {
   DUSTS,
   type FrameState,
   type Level,
+  LOGO,
   type Pose,
   RUNNER_COUNT,
   STREAK_COUNT,
@@ -41,6 +42,24 @@ const MUD = DUSTS.indexOf("mud");
 const RUSH = 45; // m/s that speed lines add in turbo
 const BURST_SECONDS = 2; // of turbo speed lines at full strength
 const BURST_FADE = 0.8; // seconds to fade back to normal lines
+const LOGO_DISTANCE = 15; // meters in front of the camera
+const LOGO_HEIGHT = 3.8; // meters above the middle of the view
+const LOGO_SPACING = 1.1; // meters between letters
+const LOGO_WAVE = 5; // seconds between twists
+const LOGO_TILT = -0.35; // radians
+// Letters grow toward both ends of the word, and are spaced by their size.
+const LETTER_SIZES = [...LOGO].map((_, i) => {
+  const middle = (LOGO.length - 1) / 2;
+  return 1 + 0.45 * ((i - middle) / middle) ** 2;
+});
+const LETTER_SIDES = (() => {
+  const width = LETTER_SIZES.reduce((sum, size) => sum + size, 0);
+  let at = -width / 2;
+  return LETTER_SIZES.map((size) => {
+    at += size;
+    return (at - size / 2) * LOGO_SPACING;
+  });
+})();
 const OWL_SCALE = 1.7; // big, so that a swooping owl is easy to see
 const STREAK_FAR = 110; // meters ahead where speed lines appear
 const SWING_ANGLE = 15 * Math.PI / 180; // around the rider, in a turn
@@ -53,7 +72,7 @@ const ease = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
 /** Returns a function that fills and returns one reused FrameState. */
 export function createFramer(
   level: Level,
-): (ride: Ride, time: number) => FrameState {
+): (ride: Ride, time: number, title?: number) => FrameState {
   const world = pose(), shadow = pose();
   const bikeFrame = pose(), crank = pose(), rear = pose(), front = pose();
   crank.offsetY = CRANK_HEIGHT;
@@ -140,28 +159,29 @@ export function createFramer(
     }
     const braking = ride.braking && ride.speed > 1.5;
     if (braking && !last.braking && ride.speed > 8) {
-      // The bite of the brake: a burst before the trail.
-      for (let i = 0; i < 14; i++) {
-        emit(ride, surface, false, 0.4, 0.3, 5, 1.2);
-        emit(ride, surface, true, 0.1, 0.55, 3.5, 5);
+      // The bite of the brake: a big comic burst before the trail.
+      for (let i = 0; i < 24; i++) {
+        emit(ride, surface, false, 0.95, 0.3, 7, 2.6);
+        emit(ride, surface, true, 0.18, 0.55, 5, 7);
       }
     }
     const fast = Math.min(1, ride.speed / 25);
     if (braking) {
-      cloudDebt += dt * (20 + 50 * fast) * (ride.skid ? 1.4 : 1);
-      chipDebt += dt * (8 + 22 * fast) * (ride.skid ? 1.6 : 1);
+      cloudDebt += dt * (30 + 60 * fast) * (ride.skid ? 1.4 : 1);
+      chipDebt += dt * (12 + 30 * fast) * (ride.skid ? 1.6 : 1);
     } else if (grounded && ride.speed > 8) {
       cloudDebt += dt * (ride.skid ? 60 : ride.offRoad ? 30 : 18);
     }
     for (; cloudDebt >= 1; cloudDebt--) {
       if (braking) {
-        emit(ride, surface, false, 0.3 + 0.3 * fast, 0.25, 4.5, 1);
+        // Comic: billowing clouds twice the size, piling up behind.
+        emit(ride, surface, false, 0.6 + 0.7 * fast, 0.25, 5.5, 1.8);
       } else {
         emit(ride, surface, false, 0.28, 0.5, ride.skid ? 4 : 2, 1.5);
       }
     }
     for (; chipDebt >= 1; chipDebt--) {
-      emit(ride, surface, true, 0.09, 0.55, 3.5, 3 + 3 * fast);
+      emit(ride, surface, true, 0.15, 0.55, 4.5, 4 + 4 * fast);
     }
 
     // Water: a huge splash on the way in, and spray all the way through.
@@ -293,6 +313,57 @@ export function createFramer(
     }
   }
 
+  // The 3D title over the start, one pose per letter.
+  const logo = [...LOGO].map(() => ({ ...pose(), scale: 0 }));
+
+  /**
+   * Floats the logo in front of the camera, facing it. The letters bob and
+   * sway, and every few seconds a wave twists and bends them one by one.
+   * `title` is 1 on the start screen and falls to 0 as the logo flies away.
+   */
+  function updateLogo(title: number, time: number): void {
+    if (title <= 0) {
+      for (const letter of logo) letter.scale = 0;
+      return;
+    }
+    let fx = camera.targetX - camera.x;
+    let fy = camera.targetY - camera.y;
+    let fz = camera.targetZ - camera.z;
+    const length = Math.hypot(fx, fy, fz);
+    fx /= length;
+    fy /= length;
+    fz /= length;
+    // Right is forward across up; up is right across forward.
+    const across = Math.hypot(fz, fx);
+    const rx = -fz / across, rz = fx / across;
+    const ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+    const away = (1 - title) ** 2 * 9; // flies up as the game starts
+    const cx = camera.x + fx * LOGO_DISTANCE + ux * (LOGO_HEIGHT + away);
+    const cy = camera.y + fy * LOGO_DISTANCE + uy * (LOGO_HEIGHT + away);
+    const cz = camera.z + fz * LOGO_DISTANCE + uz * (LOGO_HEIGHT + away);
+    const yaw = Math.atan2(-fx, -fz);
+    const middle = (logo.length - 1) / 2;
+    logo.forEach((letter, i) => {
+      // The twist wave: a turn and a lift that pass along the word.
+      const wave = (time % LOGO_WAVE) - i * 0.08;
+      const swell = wave > 0 && wave < 1.2 ? Math.sin(Math.PI * wave / 1.2) : 0;
+      // The word bends into a gentle, breathing arc.
+      const arc = (i - middle) ** 2 * (0.03 + 0.015 * Math.sin(time * 0.9));
+      const lift = 0.1 * Math.sin(time * 2.2 + i * 0.7) + 0.35 * swell - arc;
+      const side = LETTER_SIDES[i]!;
+      letter.x = cx + rx * side + ux * lift;
+      letter.y = cy + uy * lift;
+      letter.z = cz + rz * side + uz * lift;
+      letter.yaw = yaw;
+      letter.pitch = LOGO_TILT; // leaning back a little, into the light
+      letter.turn = 0.9 * swell + 0.08 * Math.sin(time * 1.3 + i);
+      letter.roll = LOGO[i] === "O"
+        ? -time * 3 // the wheel spins
+        : 0.06 * Math.sin(time * 1.7 + i * 1.1) + (i - middle) * 0.012;
+      letter.scale = LETTER_SIZES[i]! * (0.4 + 0.6 * title);
+    });
+  }
+
   const last = {
     time: 0,
     landings: 0,
@@ -315,10 +386,11 @@ export function createFramer(
       ...pools.flat(),
       ...streaks,
       ...runners,
+      ...logo,
     ],
   };
 
-  return (ride, time) => {
+  return (ride, time, title = 0) => {
     // A restart moves time backward.
     updateDust(ride, Math.max(0, ride.time - last.time));
     updateStreaks(ride, Math.max(0, ride.time - last.time));
@@ -414,6 +486,7 @@ export function createFramer(
     camera.fovY += 0.22 * turbo;
     camera.y += Math.sin(time * 53) * 0.035 * turbo;
     camera.roll += Math.sin(time * 41) * 0.012 * turbo;
+    updateLogo(title, time);
     return frame;
   };
 }
