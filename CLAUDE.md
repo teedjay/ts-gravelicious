@@ -75,6 +75,19 @@ starts and whenever it finishes, with the date and time: whether an agent does
 the work or the main session edits an owner's files directly. Record work under
 the agent that owns the files it touches.
 
+## Delegation
+
+Keep the main session's context small.
+
+- Give work that spans several files to the agent that owns them, with a
+  self-contained brief: the files, the goal and what done looks like. The agent
+  runs its own tests and reports a summary.
+- The main session plans, changes contracts, integrates and runs the final
+  check, test and build.
+- In browser tests, prefer page text and JavaScript checks over screenshots.
+  Take a screenshot only when the look must be judged.
+- Start a fresh session for each large feature.
+
 ## Interfaces
 
 | Interface                     | Producer                   | Consumer                       |
