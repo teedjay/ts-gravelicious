@@ -23,6 +23,7 @@ import {
   CRASH_STAGE,
   CRASH_TOTAL,
   type Ride,
+  riderTravel,
   STOP_SECONDS,
   TURBO_SECONDS,
 } from "./ride.ts";
@@ -87,6 +88,10 @@ const STREAK_FAR = 110; // meters ahead where speed lines appear
 const SWING_ANGLE = 15 * Math.PI / 180; // around the rider, in a turn
 const ORBIT_START = 1; // seconds after the finish; ends as the rider stops
 const ORBIT_ANGLE = Math.PI + PHOTO_ANGLE; // from behind, around the left and front
+// Crash dust ages faster than riding dust, and its trails follow the slide.
+const CRASH_AGING = 1.7;
+const TRAIL_FULL = 9; // m/s of sliding for the biggest, thickest trail
+const TRAIL_RATE = 30; // puffs a second, at full
 const CRASH_BACK = 3; // meters the camera pulls back in a crash
 const CRASH_UP = 1.4; // and up
 
@@ -213,7 +218,8 @@ export function createFramer(
     d.age = 0;
     d.chip = chip;
     d.size = size * (0.6 + 0.8 * random());
-    d.rate = chip ? 1.1 + random() * 0.6 : 0.6 + random() * 0.4;
+    d.rate = (chip ? 1.1 + random() * 0.6 : 0.6 + random() * 0.4) *
+      CRASH_AGING;
     d.x = x + spread(0.6);
     d.y = y + (chip ? 0.05 : d.size * 0.2);
     d.z = z + spread(0.6);
@@ -239,27 +245,37 @@ export function createFramer(
     }
   }
 
-  let slideDust = 0;
+  let slideDust = 0, riderDust = 0;
   /**
-   * Dust, or snow, where the rider leaves the bike, where the bike lands from
-   * its hop and where the rider lands; then a trail behind the sliding bike,
-   * thick while it is fast and thinning as it stops.
+   * Dust, or snow: a punchy burst where the rider leaves the bike, smaller
+   * ones where the bike lands from its hop and where the rider lands; then
+   * trails behind the sliding bike and rider that thin out and shrink as they
+   * slow, so that the rider is in plain sight once he stops.
    */
   function crashDust(ride: Ride, dt: number): void {
     const w = ride.wreck;
     if (!w) return;
     if (ride.crashes > last.crashes) burst(ride.x, ride.p, 18, 0.8);
     if (ride.crashSlide > 0 && last.slide === 0) {
-      burst(ride.x, ride.p, 20, 0.75);
-    }
-    slideDust = ride.crashSlide > 0 ? slideDust + dt * 14 * ride.crashSlide : 0;
-    for (; slideDust >= 1; slideDust--) {
-      burst(ride.x, ride.p, 1, 0.3 + 0.08 * ride.crashSlide);
+      burst(ride.x, ride.p, 10, 0.6);
     }
     if (
       ride.crashStage === CRASH_STAGE.down &&
       last.stage === CRASH_STAGE.thrown
-    ) burst(w.landX, w.landP, 24, 0.85);
+    ) burst(w.landX, w.landP, 10, 0.6);
+    const bike = Math.min(1, ride.crashSlide / TRAIL_FULL);
+    slideDust = bike > 0 ? slideDust + dt * TRAIL_RATE * bike * bike : 0;
+    for (; slideDust >= 1; slideDust--) {
+      burst(ride.x, ride.p, 1, 0.12 + 0.4 * bike);
+    }
+    const body = Math.min(1, ride.crashRiderSlide / TRAIL_FULL);
+    riderDust = body > 0 ? riderDust + dt * TRAIL_RATE * body * body : 0;
+    if (riderDust >= 1) {
+      const travel = riderTravel(ride.crash);
+      const x = w.x + (w.riderX - w.x) * travel;
+      const p = w.p + (w.riderP - w.p) * travel;
+      for (; riderDust >= 1; riderDust--) burst(x, p, 1, 0.1 + 0.3 * body);
+    }
   }
 
   function updateDust(ride: Ride, dt: number): void {

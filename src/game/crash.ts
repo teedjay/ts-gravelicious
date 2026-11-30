@@ -1,6 +1,6 @@
-// How a crash looks: the rider somersaults a few meters ahead, and the bike
-// hops once and slides after him on its side, stopping short of him. Times follow CRASH_AT and
-// the Wreck; positions come from the Wreck.
+// How a crash looks: the rider somersaults ahead, lands, rolls onto his back
+// and slides on; the bike hops once and slides after him on its side,
+// stopping short of him. Times follow CRASH_AT; positions come from the Wreck.
 import { type Level, type Pose } from "../contracts.ts";
 import {
   blendPosture,
@@ -16,18 +16,21 @@ import {
   CRASH_TOTAL,
   crashTravel,
   type Ride,
+  riderTravel,
   type Wreck,
 } from "./ride.ts";
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
-const FLIP = 2.5 * Math.PI; // forward, to land face down, head first
-const ARC = 1.1; // meters the rider flies over the straight line
+const FLIP = 3.5 * Math.PI; // forward, head over heels, onto his back
+const TUMBLE_SECONDS = 0.95; // from the crash
+const ARC = 0.5; // meters the rider hops over the straight line
 const HIP = 0.95; // the hips over the ground, standing: the body's pivot
 const LYING = 0.2; // the hips over the ground, lying
 const BIKE_MIDDLE = 0.5; // the bike's pivot over the ground, upright
 const BIKE_HOP_HEIGHT = 0.7; // meters, at 22 m/s
-const BIKE_SPIN = Math.PI / 2; // the bike turns across, sliding on its side
+const BIKE_SPIN = Math.PI / 2; // the bike turns across as it hops
+const BIKE_SPIN_ON = 0.35 * Math.PI; // and on, as it slides
 const BESIDE = 0.7; // meters left of the bike, where the rider picks it up
 
 const smooth = (t: number) => {
@@ -128,16 +131,16 @@ export function createCrash(level: Level) {
     const speedy = Math.max(0.8, Math.min(1.4, w.speed / 22));
 
     // The bike: one hop end over end, falling onto its side, then a slide
-    // that turns it around as friction slows it, until lifted.
+    // that turns it further as friction slows it, until lifted.
     const hop = Math.min(1, t / BIKE_HOP);
-    const after = crashTravel(w, BIKE_HOP);
-    const sliding = Math.max(0, (crashTravel(w, t) - after) / (1 - after));
+    const after = crashTravel(BIKE_HOP);
+    const sliding = Math.max(0, (crashTravel(t) - after) / (1 - after));
     let pitch = -2 * Math.PI * (1 - (1 - hop) ** 2);
     let roll = w.side * Math.PI / 2 * smooth(hop) +
       0.12 * Math.sin(t * 13) * (1 - sliding) * hop;
-    // It turns across while it hops, to land short of the rider.
-    let yaw =
-      -(w.course + w.side * BIKE_SPIN * smooth(crashTravel(w, t) / after));
+    let yaw = -(w.course +
+      w.side * (BIKE_SPIN * smooth(crashTravel(t) / after) +
+          BIKE_SPIN_ON * sliding));
     const up = smooth((t - lift) / ((CRASH_TOTAL - lift) * 0.5));
     if (up > 0) {
       pitch = 0;
@@ -156,38 +159,35 @@ export function createCrash(level: Level) {
     // The rider
     const land = at(CRASH_AT.land), rise = at(CRASH_AT.rise);
     const stood = at(CRASH_AT.up), walk = at(CRASH_AT.walk);
-    const flight = Math.atan2(w.landX - w.x, w.landP - w.p);
+    const flight = Math.atan2(w.riderX - w.x, w.riderP - w.p);
     const rightX = Math.cos(w.heading), rightP = -Math.sin(w.heading);
     const besideX = w.restX - BESIDE * rightX;
     const besideP = w.restP - BESIDE * rightP;
-    const back = Math.atan2(besideX - w.landX, besideP - w.landP);
-    const landY = level.groundAt(w.landX, w.landP);
-    let x = w.landX, p = w.landP, y = landY + HIP;
+    const back = Math.atan2(besideX - w.riderX, besideP - w.riderP);
+    const travel = riderTravel(t);
+    let x = w.x + (w.riderX - w.x) * travel;
+    let p = w.p + (w.riderP - w.p) * travel;
+    const ground = level.groundAt(x, p);
+    let y = ground + HIP;
     let heading = flight, flip = 0;
-    if (t < land) {
-      const s = t / land;
-      x = w.x + (w.landX - w.x) * s;
-      p = w.p + (w.landP - w.p) * s;
-      y = w.y + HIP + (landY + LYING - w.y - HIP) * s +
-        4 * ARC * speedy * s * (1 - s);
-      flip = -FLIP * (1 - (1 - s) ** 2);
+    if (t < stood) {
+      // A short, low hop off the bike, tumbling head over heels on through
+      // the touchdown and onto his back; then a slide on it to a stop, a
+      // twitch, and up onto his feet.
+      const s = Math.min(1, t / land);
+      const tumble = Math.min(1, t / TUMBLE_SECONDS);
+      const q = smooth((t - rise) / (stood - rise));
+      flip = -FLIP * (1 - (1 - tumble) ** 2) - q * Math.PI / 2;
+      // The hips ride high while the body stands on its head or feet.
+      const tall = LYING + (HIP - LYING) * Math.abs(Math.cos(flip));
+      const start = w.y + HIP - (ground + HIP); // where he leaves the saddle
+      y = ground + Math.max(tall, HIP * Math.sin(q * Math.PI / 2)) +
+        start * (1 - s) + 4 * ARC * speedy * s * (1 - s);
       seated(pose, ride.crank);
       tuck(other);
-      blendPosture(
-        pose,
-        other,
-        smooth(s / 0.2) * (1 - smooth((s - 0.6) / 0.25)),
-      );
-      sprawl(other, 0);
-      blendPosture(pose, other, smooth((s - 0.7) / 0.3));
-    } else if (t < stood) {
-      // Down with a bump, a twitch, then up onto his feet.
-      const since = (t - land) / 0.25;
-      const bump = since < 1 ? 0.3 * Math.sin(since * Math.PI) : 0;
-      const q = smooth((t - rise) / (stood - rise));
-      flip = -FLIP + q * Math.PI / 2;
-      y = landY + Math.max(LYING, HIP * Math.sin(q * Math.PI / 2)) + bump;
-      sprawl(pose, Math.max(0, Math.sin((t - land) * 14)) * (1 - q));
+      blendPosture(pose, other, smooth(t / 0.08));
+      sprawl(other, Math.max(0, Math.sin((t - land) * 14)) * (1 - q));
+      blendPosture(pose, other, smooth((tumble - 0.75) / 0.25));
       stand(other, 0, 0);
       blendPosture(pose, other, q);
     } else if (t < walk) {
@@ -205,8 +205,8 @@ export function createCrash(level: Level) {
     } else if (t < lift) {
       // Walks back to the bike, briskly.
       const q = (t - walk) / (lift - walk);
-      x = w.landX + (besideX - w.landX) * q;
-      p = w.landP + (besideP - w.landP) * q;
+      x = w.riderX + (besideX - w.riderX) * q;
+      p = w.riderP + (besideP - w.riderP) * q;
       heading = back;
       stand(pose, Math.min(1, q * 6, (1 - q) * 6), (t - walk) * 11);
       y = level.groundAt(x, p) + HIP;

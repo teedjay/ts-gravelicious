@@ -26,6 +26,7 @@ import { createFpsCounter } from "../src/game/fps.ts";
 import { createLevel } from "../src/game/level.ts";
 import {
   advance,
+  CRASH_AT,
   CRASH_RESUME_SPEED,
   CRASH_SECONDS,
   CRASH_SHOULDER,
@@ -33,6 +34,7 @@ import {
   CRASH_STAGE,
   CRASH_TOTAL,
   type Ride,
+  riderTravel,
   skipToFinish,
   startRide,
   TURBO_SECONDS,
@@ -1733,7 +1735,7 @@ Deno.test("too fast, too long, too far off the road crashes once", () => {
   assert(ride.crashes === 0, "The road did not reset the count");
 });
 
-Deno.test("a crash throws, lays down, stands up and walks back in 3.2 s", () => {
+Deno.test("a crash throws, lays down, stands up and walks back", () => {
   const level = flatStraight();
   let ride: Ride = { ...crashed(level), turbo: TURBO_SECONDS };
   const start = ride;
@@ -1796,29 +1798,59 @@ Deno.test("a crash throws the rider ahead; the bike stops behind him", () => {
     };
     for (let i = 0; i < 200 && ride.crash === 0; i++) {
       ride = advance({ ...ride, speed: 20 }, IDLE, level, DT);
+      if (ride.crash === 0) assert(ride.crashRiderSlide === 0);
     }
     const w = ride.wreck;
     assert(ride.crash > 0 && w !== null, `Course ${course}: no crash`);
     const dx = w.landX - w.x, dp = w.landP - w.p;
     const ahead = dx * Math.sin(w.course) + dp * Math.cos(w.course);
+    const toward = (x: number, p: number) =>
+      (x - w.x) * Math.sin(w.course) + (p - w.p) * Math.cos(w.course);
     const aside = dx * Math.cos(w.course) - dp * Math.sin(w.course);
     assert(ahead > 2 && ahead < 3.5, `Course ${course}: ${ahead} m ahead`);
     assert(
       Math.abs(aside) < 0.2 * ahead,
       `Course ${course}: ${aside} m aside`,
     );
-    // The bike, which the ride follows, never passes the rider.
-    const toward = (x: number, p: number) =>
-      (x - w.x) * Math.sin(w.course) + (p - w.p) * Math.cos(w.course);
+    // He slides on and stops further ahead, the faster the further.
+    const stop = toward(w.riderX, w.riderP);
+    assert(stop > 9 && stop < 14, `Course ${course}: stops at ${stop}`);
     const rest = toward(w.restX, w.restP);
-    assert(rest > 0 && rest < ahead - 1, `Course ${course}: rests at ${rest}`);
+    assert(
+      rest > 0 && rest < stop - 1.5,
+      `Course ${course}: the bike rests at ${rest}`,
+    );
+    // The bike, which the ride follows, never passes the rider.
+    let riderSlid = 0, bikeSlid = 0, rested = false;
     while (ride.crash > 0) {
+      const rider = toward(
+        w.x + (w.riderX - w.x) * riderTravel(ride.crash),
+        w.p + (w.riderP - w.p) * riderTravel(ride.crash),
+      );
       assert(
-        toward(ride.x, ride.p) < ahead - 0.5,
+        toward(ride.x, ride.p) <= rider + 1e-9,
         `Course ${course}: the bike passed the rider at ${ride.crash} s`,
       );
+      if (ride.crashRiderSlide > 0) riderSlid += DT;
+      if (ride.crashSlide > 0) bikeSlid += DT;
+      if (ride.crash >= CRASH_AT.rise * CRASH_TOTAL) {
+        assert(ride.crashRiderSlide === 0, "The rider slid on as he got up");
+      }
+      // Once at rest, it stays there until lifted.
+      if (bikeSlid > 0 && ride.crashSlide === 0) rested = true;
+      if (rested) assert(ride.crashSlide === 0, "The bike slid again");
+      if (rested && ride.crash < CRASH_AT.lift * CRASH_TOTAL) {
+        assert(
+          Math.hypot(ride.x - w.restX, ride.p - w.restP) < 0.05,
+          `Course ${course}: the bike rests off its spot`,
+        );
+      }
       ride = advance(ride, IDLE, level, DT);
     }
+    assert(riderSlid > 0.3, `Course ${course}: the rider slid ${riderSlid} s`);
+    assert(bikeSlid > 0.3, `Course ${course}: the bike slid ${bikeSlid} s`);
+    assert(rested, `Course ${course}: the bike never came to rest`);
+    assert(ride.crashRiderSlide === 0 && ride.crashSlide === 0);
   }
 });
 

@@ -15,26 +15,30 @@ export const CRASH_SPEED = 0.8 * TOP_SPEED;
  */
 export const CRASH_SHOULDER = 0.5;
 /** Seconds from the crash until the rider pedals on. */
-export const CRASH_TOTAL = 3.2;
+export const CRASH_TOTAL = 3.5;
 /** m/s when the rider pedals on again. */
 export const CRASH_RESUME_SPEED = 4;
 /**
  * When each stage of a crash starts, as fractions of CRASH_TOTAL: the rider
- * lands, starts to get up, stands up (and curses), walks to the bike, and
- * lifts the bike and gets back on.
+ * lands and slides, stops and starts to get up, stands up (and curses), walks
+ * back to the bike, and lifts the bike and gets back on.
  */
 export const CRASH_AT = {
-  land: 0.16,
-  rise: 0.31,
-  up: 0.44,
-  walk: 0.52,
-  lift: 0.82,
+  land: 0.06,
+  rise: 0.46,
+  up: 0.585,
+  walk: 0.7,
+  lift: 0.83,
 } as const;
 /** Radians off the bike's course: the rider away from the road, the bike toward it. */
 const THROW_ASIDE = 0.05;
 const SLIDE_ASIDE = 0.07;
-/** Meters the bike stops short of where the rider lands. */
-const BIKE_SHORT = 1.85;
+/** Meters the rider travels, flying and sliding, per m/s of the crash. */
+const RIDER_TRAVEL = 0.6;
+/** Meters the bike stops short of the rider, hips to its middle. */
+const BIKE_SHORT = 2.3;
+/** Seconds from the crash until the bike stops sliding. */
+const BIKE_SLIDE_SECONDS = 2;
 /** Seconds the bike hops, end over end, before it slides on its side. */
 export const BIKE_HOP = 0.35;
 
@@ -60,9 +64,11 @@ export interface Wreck {
   readonly onX: number; // where the rider gets back on, on the road
   readonly onP: number;
   readonly heading: number; // of the road there: the way the ride goes on
-  readonly landX: number; // where the rider lands
+  readonly landX: number; // where the rider touches down
   readonly landP: number;
-  readonly slideSeconds: number; // from the crash until the bike stops
+  readonly riderX: number; // where he stops sliding
+  readonly riderP: number;
+  readonly riderLength: number; // meters from the crash to riderX, riderP
   readonly slideLength: number; // meters from the crash to restX, restP
 }
 
@@ -123,6 +129,8 @@ export interface Ride {
   readonly wreck: Wreck | null; // the last crash
   /** m/s the fallen bike slides along the ground; 0 in the air or at rest. */
   readonly crashSlide: number;
+  /** m/s the fallen rider slides along the ground; 0 in the air or at rest. */
+  readonly crashRiderSlide: number;
 }
 
 const GRAVITY = 26;
@@ -255,17 +263,26 @@ export function startRide(level: Level): Ride {
     crashes: 0,
     wreck: null,
     crashSlide: 0,
+    crashRiderSlide: 0,
   };
 }
 
-/**
- * 0..1: how far the bike has come from the crash to its resting spot. It
- * slows down evenly, as friction stops it.
- */
-export function crashTravel(w: Wreck, crash: number): number {
-  const u = Math.min(1, crash / w.slideSeconds);
+/** 0..1 after `time` of `seconds`: slowing down evenly, as by friction. */
+const friction = (time: number, seconds: number) => {
+  const u = Math.min(1, time / seconds);
   return 1 - (1 - u) * (1 - u);
-}
+};
+
+/** 0..1: how far the bike has come from the crash to its resting spot. */
+export const crashTravel = (crash: number): number =>
+  friction(crash, BIKE_SLIDE_SECONDS);
+
+/**
+ * 0..1: how far the rider has come, flying and then sliding, from the crash
+ * to where he stops, as he starts to get up.
+ */
+export const riderTravel = (crash: number): number =>
+  friction(crash, CRASH_AT.rise * CRASH_TOTAL);
 
 /** 0..1: how far the rider has carried the bike back onto the road. */
 export function crashCarry(crash: number): number {
@@ -278,9 +295,17 @@ export function crashCarry(crash: number): number {
 }
 
 /** m/s of the bike along the ground: 0 while it hops and once it stops. */
-export function crashSlide(w: Wreck, crash: number): number {
-  if (crash < BIKE_HOP || crash >= w.slideSeconds) return 0;
-  return 2 * w.slideLength / w.slideSeconds * (1 - crash / w.slideSeconds);
+function bikeSlide(w: Wreck, crash: number): number {
+  const end = BIKE_SLIDE_SECONDS;
+  if (crash < BIKE_HOP || crash >= end) return 0;
+  return 2 * w.slideLength / end * (1 - crash / end);
+}
+
+/** m/s of the rider along the ground: 0 while he flies and once he stops. */
+function riderSlide(w: Wreck, crash: number): number {
+  const end = CRASH_AT.rise * CRASH_TOTAL;
+  if (crash < CRASH_AT.land * CRASH_TOTAL || crash >= end) return 0;
+  return 2 * w.riderLength / end * (1 - crash / end);
 }
 
 function stageAt(crash: number): number {
@@ -295,21 +320,23 @@ function stageAt(crash: number): number {
 }
 
 /**
- * Throws the rider off, a few meters straight ahead. The bike slides after
- * him, a few degrees toward the road, and stops short of him.
+ * Throws the rider off, straight ahead: he flies a few meters and slides on.
+ * The bike hops and slides after him, a few degrees toward the road, and
+ * stops short of him. Both go further the faster the crash.
  */
 function startCrash(r: Ride, level: Level): Ride {
   const road = level.nearestRoad(r.x, r.p);
   const lateral = (r.x - road.xAt(r.p)) * Math.cos(road.headingAt(r.p));
   const side = lateral < 0 ? -1 : 1; // away from the road
-  const far = clamp(r.speed * 0.14, 2.7, 3.1);
+  const riderLength = clamp(r.speed * RIDER_TRAVEL, 9, 14);
   const fly = r.course + side * THROW_ASIDE;
-  const landX = r.x + Math.sin(fly) * far;
-  const landP = Math.min(r.p + Math.cos(fly) * far, level.to - 100);
-  const slideLength = far - BIKE_SHORT;
+  const riderX = r.x + Math.sin(fly) * riderLength;
+  const riderP = r.p + Math.cos(fly) * riderLength;
+  const far = riderLength * riderTravel(CRASH_AT.land * CRASH_TOTAL);
+  const slideLength = riderLength - BIKE_SHORT;
   const skid = r.course - side * SLIDE_ASIDE;
   const restX = r.x + Math.sin(skid) * slideLength;
-  const restP = Math.min(r.p + Math.cos(skid) * slideLength, level.to - 100);
+  const restP = r.p + Math.cos(skid) * slideLength;
   // Where the rider lifts the bike back onto the road
   const onRoad = level.nearestRoad(restX, restP);
   const heading = onRoad.headingAt(restP);
@@ -318,7 +345,7 @@ function startCrash(r: Ride, level: Level): Ride {
   // Straight across the road, to its edge
   const across = onLateral - clamp(onLateral, -edge, edge);
   const onX = restX - Math.cos(heading) * across;
-  const onP = restP + Math.sin(heading) * across;
+  const onP = Math.min(restP + Math.sin(heading) * across, level.to - 100);
   return {
     ...r,
     speed: 0,
@@ -339,12 +366,15 @@ function startCrash(r: Ride, level: Level): Ride {
       onX,
       onP,
       heading,
-      landX,
-      landP,
-      slideSeconds: clamp(r.speed * 0.045, 0.8, 1),
+      landX: r.x + Math.sin(fly) * far,
+      landP: r.p + Math.cos(fly) * far,
+      riderX,
+      riderP,
+      riderLength,
       slideLength,
     },
     crashSlide: 0,
+    crashRiderSlide: 0,
   };
 }
 
@@ -367,10 +397,11 @@ function crashStep(r: Ride, w: Wreck, level: Level, dt: number): Ride {
       crash: 0,
       crashStage: CRASH_STAGE.none,
       crashSlide: 0,
+      crashRiderSlide: 0,
       grace: 1,
     };
   }
-  const f = crashTravel(w, crash);
+  const f = crashTravel(crash);
   const carry = crashCarry(crash);
   const x = w.x + (w.restX - w.x) * f + (w.onX - w.restX) * carry;
   const p = w.p + (w.restP - w.p) * f + (w.onP - w.restP) * carry;
@@ -414,7 +445,8 @@ function crashStep(r: Ride, w: Wreck, level: Level, dt: number): Ride {
     wheel: r.wheel + w.speed * Math.exp(-crash / 1.2) * dt / WHEEL_RADIUS,
     crash,
     crashStage: stageAt(crash),
-    crashSlide: crashSlide(w, crash),
+    crashSlide: bikeSlide(w, crash),
+    crashRiderSlide: riderSlide(w, crash),
   };
 }
 
@@ -727,6 +759,7 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
     crashes: r.crashes,
     wreck: r.wreck,
     crashSlide: 0,
+    crashRiderSlide: 0,
   };
   return rough >= CRASH_SECONDS && gap < CONTACT
     ? startCrash(next, level)
@@ -774,5 +807,6 @@ export function skipToFinish(ride: Ride, level: Level, meters = 250): Ride {
     crash: 0,
     crashStage: CRASH_STAGE.none,
     crashSlide: 0,
+    crashRiderSlide: 0,
   };
 }

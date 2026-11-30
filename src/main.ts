@@ -833,9 +833,7 @@ async function start(): Promise<void> {
       if (sliding && !slideSound && audio) {
         slideSound = startSlide(audio, level.theme === "winter");
       }
-      // The slide is short and slow (under 2 m/s), but it should be heard
-      // like a full scrape: scale it up to the sound's 0..22 range.
-      if (sliding) slideSound?.set(Math.min(22, ride.crashSlide * 12));
+      if (sliding) slideSound?.set(ride.crashSlide);
       if (!sliding && slideSound) {
         slideSound.stop();
         slideSound = undefined;
