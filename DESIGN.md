@@ -54,10 +54,11 @@ The intended rhythm: sprint on flats and climbs, recover on descents.
 - Small obstacles: lose speed and flow, or jump them.
 - Trees and big rocks: a crash, then back on the trail within 1.5 seconds.
 - Off the road too fast for too long (more than 0.5 m past the edge for 1.5 s at
-  80 % of top speed): a crash. The bike wobbles and the jersey flashes red
-  first. The rider is thrown a few meters ahead and slides on along the ground,
-  the bike slides after him and stops short, the dust thins out, and he curses,
-  picks it up and rides on after about 3.5 seconds.
+  80 % of top speed): a crash. The bike wobbles, the jersey flashes red and a
+  STAY ON TRACK! warning dances on screen first. The rider is thrown a few
+  meters ahead and slides on along the ground, the bike slides after him and
+  stops short, the dust thins out, and he curses, picks it up and rides on after
+  about 3.5 seconds.
 
 ## Camera and speed feel
 
