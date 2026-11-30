@@ -71,6 +71,14 @@ const canvas = document.querySelector("canvas")!;
 const hint = document.getElementById("hint")!;
 const fpsLabel = document.getElementById("fps")!;
 const hud = document.getElementById("hud")!;
+const meters = document.getElementById("meters")!;
+const progressDone = meters.querySelector<HTMLElement>("#progress .done")!;
+const progressRider = meters.querySelector<HTMLElement>("#progress .rider")!;
+const speedBox = document.getElementById("speed")!;
+const speedValue = speedBox.querySelector("b")!;
+const speedCover = speedBox.querySelector<HTMLElement>(".cover")!;
+const speedOver = speedBox.querySelector<HTMLElement>(".over")!;
+const FULL_SCALE = 100; // km/h at the end of the speed bar
 const styleLabel = document.getElementById("style")!;
 const muteBadge = document.getElementById("mute")!;
 const errorBox = document.getElementById("error")!;
@@ -94,6 +102,7 @@ function fail(message: string): void {
   canvas.hidden =
     hint.hidden =
     fpsLabel.hidden =
+    meters.hidden =
     hud.hidden =
     styleLabel.hidden =
     startScreen.hidden =
@@ -172,10 +181,31 @@ const KEYS = new Map<string, keyof typeof input>([
   ["ArrowDown", "brake"],
 ]);
 
-function hudText({ time, speed, p, finished }: Ride, length: number): string {
+function hudText({ time, finished }: Ride): string {
   if (finished) return `FINISH ${time.toFixed(2)} s`;
-  const percent = Math.floor(100 * p / length);
-  return `${time.toFixed(1)} s   ${Math.round(speed * 3.6)} km/h   ${percent}%`;
+  return `${time.toFixed(1)} s`;
+}
+
+let shownKmh = -1, shownStep = -1;
+/** The speed bar fills green, yellow, red, and bursts out with the BlueCow. */
+function showMeters({ speed, p, turbo }: Ride, length: number): void {
+  const kmh = Math.round(speed * 3.6);
+  if (kmh !== shownKmh) {
+    shownKmh = kmh;
+    speedValue.textContent = String(kmh);
+    const fill = Math.min(1, kmh / FULL_SCALE);
+    speedCover.style.left = `${fill * 100}%`;
+    speedCover.style.borderRadius = fill > 0 ? "0 8px 8px 0" : "8px";
+    const over = Math.max(0, kmh / FULL_SCALE - 1);
+    speedOver.style.width = `${over * 100}%`;
+  }
+  speedBox.classList.toggle("turbo", turbo > 0);
+  const step = Math.round(Math.min(1, Math.max(0, p / length)) * 500);
+  if (step !== shownStep) {
+    shownStep = step;
+    progressDone.style.width = `${step / 5}%`;
+    progressRider.style.left = `${step / 5}%`;
+  }
 }
 
 /** Every kind of dust in DUSTS, in the colors of a scenery style. */
@@ -904,11 +934,13 @@ async function start(): Promise<void> {
     brakeEffects(state, before, now);
     if (now >= nextHud) {
       nextHud = now + HUD_INTERVAL;
-      hud.textContent = hudText(ride, level.length);
+      hud.textContent = hudText(ride);
       hud.classList.toggle("finished", ride.finished);
       hint.hidden = screen !== "ride" || ride.started;
       hud.hidden = screen !== "ride";
     }
+    meters.hidden = screen !== "ride" || ride.finished;
+    if (!meters.hidden) showMeters(ride, level.length);
     const value = fps(now);
     if (value !== undefined) fpsLabel.textContent = `${value} FPS`;
     requestAnimationFrame(frame);

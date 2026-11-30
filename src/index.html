@@ -77,6 +77,119 @@
     body:has(#mute:not([hidden])) #style {
       top: 82px;
     }
+    /* The speed bar and the progress line. */
+    #meters[hidden] {
+      display: none;
+    }
+    #progress {
+      position: fixed;
+      top: 54px;
+      left: 50%;
+      width: min(62vw, 520px);
+      height: 26px;
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+    #progress .line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 17px;
+      height: 6px;
+      border-radius: 3px;
+      background: #12202b55;
+      box-shadow: 0 0 0 2px #fff8;
+      overflow: hidden;
+    }
+    #progress .done {
+      height: 100%;
+      width: 0;
+      background: linear-gradient(90deg, #5ad1ff, #2f7dff);
+    }
+    #progress .rider,
+    #progress .goal {
+      position: absolute;
+      bottom: 4px;
+      font-size: 22px;
+      line-height: 1;
+      filter: drop-shadow(0 1px 1px #0008);
+    }
+    #progress .rider {
+      left: 0;
+      transform: translateX(-50%) scaleX(-1);
+    }
+    #progress .goal {
+      right: -10px;
+    }
+    #speed {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-60%);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+      font: bold 22px ui-monospace, monospace;
+      color: #fff;
+      text-shadow: 0 1px 3px #000a;
+    }
+    #speed .bar {
+      position: relative;
+      width: min(54vw, 300px);
+      height: 16px;
+      border-radius: 8px;
+      box-shadow: 0 0 0 2px #fffc, 0 2px 8px #0006;
+      background: linear-gradient(
+        90deg,
+        #3ddc5a 0 60%,
+        #ffd23f 60% 80%,
+        #ff3b30 80% 100%
+      );
+    }
+    #speed .cover {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      right: 0;
+      left: 0;
+      border-radius: 0 8px 8px 0;
+      background: #12202bcc;
+    }
+    /* With the BlueCow the bar bursts out of its frame. */
+    #speed .over {
+      position: absolute;
+      left: 100%;
+      top: -5px;
+      bottom: -5px;
+      width: 0;
+      border-radius: 0 13px 13px 0;
+      background: linear-gradient(90deg, #ff3b30, #ff2fd6, #2fe4ff, #ff3b30);
+      background-size: 200% 100%;
+      animation: overdrive 0.35s linear infinite;
+      box-shadow: 0 0 14px #ff2fd6, 0 0 28px #2fe4ff;
+    }
+    #speed.turbo .bar {
+      animation: flash 0.18s steps(2) infinite;
+    }
+    #speed small {
+      font-size: 13px;
+      opacity: 0.85;
+    }
+    #speed b {
+      min-width: 2.2em;
+      text-align: right;
+    }
+    @keyframes overdrive {
+      to {
+        background-position: -200% 0;
+      }
+    }
+    @keyframes flash {
+      50% {
+        box-shadow: 0 0 0 2px #fff, 0 0 18px #ff2fd6, 0 0 30px #2fe4ff;
+      }
+    }
     /* After the finish: confetti, and the way on to the next level. */
     .confetti {
       position: fixed;
@@ -659,6 +772,20 @@
     <canvas></canvas>
     <div id="fps" hidden></div>
     <div id="hud"></div>
+    <div id="meters" hidden>
+      <div id="progress">
+        <div class="line"><div class="done"></div></div>
+        <span class="rider">🚴</span><span class="goal">🏁</span>
+      </div>
+      <div id="speed">
+        <b>0</b>
+        <small>km/h</small>
+        <div class="bar">
+          <div class="cover"></div>
+          <div class="over"></div>
+        </div>
+      </div>
+    </div>
     <div id="style"></div>
     <div id="fire" hidden>PRESS FIRE FOR NEXT LEVEL</div>
     <div id="pause" hidden>
