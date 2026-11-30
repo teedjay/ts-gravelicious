@@ -101,13 +101,15 @@ with a new seed. Start Game always begins at level 1.
 | 1     | Summer | Keys 1-3 pick summer, autumn or candy colors; water and mud        |
 | 2     | Winter | Snow-laden trees, igloos, winter animals and clothes; snow and ice |
 
-In winter the tires grip less: hard turns at speed drift wide, so ease off
-before sharp bends. Ice takes the place of water: the bike slides and loses
-speed, and steering on it at speed spins the bike a quick 360°. Loose snow takes
-the place of mud: it drags like mud and spills the BlueCow, and splashes onto
-the screen like water. A little snow falls on the single tracks. Animals have
-winter kinds: a reindeer for the moose, a snowy owl, a polar bear, a mountain
-hare, and huskies for the dogs.
+In winter the tires grip less, and less still near top speed and with the
+BlueCow: hard turns at speed drift wide, and the rear wheel throws a spray of
+snow or ice for as long as the skid lasts, so ease off before sharp bends.
+Packed single tracks grip better, so shortcuts stay quicker. Ice takes the place
+of water: the bike slides and loses speed, and steering on it at speed spins the
+bike a quick 360°. Loose snow takes the place of mud: it drags like mud and
+spills the BlueCow, and splashes onto the screen like water. A little snow falls
+on the single tracks. Animals have winter kinds: a reindeer for the moose, a
+snowy owl, a polar bear, a mountain hare, and huskies for the dogs.
 
 ## Look
 

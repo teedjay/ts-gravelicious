@@ -72,6 +72,7 @@ const hint = document.getElementById("hint")!;
 const fpsLabel = document.getElementById("fps")!;
 const hud = document.getElementById("hud")!;
 const styleLabel = document.getElementById("style")!;
+const muteBadge = document.getElementById("mute")!;
 const errorBox = document.getElementById("error")!;
 const startScreen = document.getElementById("start")!;
 const panels = {
@@ -102,12 +103,14 @@ function fail(message: string): void {
 
 let muted = false;
 let musicLevel = 0;
-let song = 0; // in SONGS
+let song = 0; // in SONGS; NO_MUSIC plays none during the ride
+const NO_MUSIC = -1;
 let player: MusicPlayer | undefined;
 
 /** Fades the music out or back in; sound effects keep playing. */
 function toggleMusic(): void {
   muted = !muted;
+  muteBadge.hidden = !muted;
   if (!audio) return;
   const { context, music } = audio;
   music.gain.setTargetAtTime(muted ? 0 : musicLevel, context.currentTime, 0.05);
@@ -122,7 +125,7 @@ function startAudio(): void {
       audio = createAudioBus();
       musicLevel = audio.music.gain.value;
       if (muted) audio.music.gain.value = 0;
-      player = startMusic(audio, song);
+      player = startMusic(audio, Math.max(0, song));
     }
     audio.context.resume().catch(console.warn);
   } catch (error) {
@@ -245,8 +248,6 @@ const CHEERS = [
 const BUBBLE_MS = 1900;
 const POP_MS = 1180; // when a bubble bursts into smoke
 const CAN_FLIGHT_MS = 900;
-// A speaker with a cross, and how to bring the music back.
-const MUTED = "\u{1F507} muted \u00B7 M unmutes";
 const CONFETTI = 160;
 const CONFETTI_COLORS = [
   "#ff4d6d",
@@ -450,28 +451,35 @@ async function start(): Promise<void> {
     readonly act: () => void;
   }
   let screen: Screen = "menu";
-  let showFps = true;
+  let showFps = false;
   const chosen = { menu: 0, music: 0, features: 0 };
   const items: Record<keyof typeof panels, readonly Item[]> = {
     menu: [
       { label: "Start Game", act: () => begin() },
-      {
-        label: "Music",
-        value: () => muted ? MUTED : SONGS[song]!.name,
-        act: () => open("music"),
-      },
+      { label: "Music", act: () => open("music") },
       { label: "Features", act: () => open("features") },
     ],
-    music: SONGS.map((tune, index) => ({
-      label: tune.name,
-      value: () => index !== song ? "" : muted ? MUTED : "\u266A playing",
-      act: () => {
-        // A preview: it plays while the Music panel is open.
-        song = index;
-        player?.select(index);
-        player?.start();
+    music: [
+      {
+        // The fanfare still plays at the finish.
+        label: "No Background Music",
+        value: () => song === NO_MUSIC ? "\u2713 chosen" : "",
+        act: () => {
+          song = NO_MUSIC;
+          player?.stop();
+        },
       },
-    })),
+      ...SONGS.map((tune, index): Item => ({
+        label: tune.name,
+        value: () => index !== song ? "" : "\u266A chosen",
+        act: () => {
+          // A preview: it plays while the Music panel is open.
+          song = index;
+          player?.select(index);
+          player?.start();
+        },
+      })),
+    ],
     features: [
       ...FEATURE_LABELS.map(([key, label]): Item => ({
         label,
@@ -862,7 +870,9 @@ async function start(): Promise<void> {
     const before = ride;
     if (!paused) ride = advance(ride, input, level, Math.min(dt, 0.1));
     playEvents(before, ride, level.theme);
-    if (ride.started && !before.started) player?.start(); // music with the ride
+    if (ride.started && !before.started && song !== NO_MUSIC) {
+      player?.start(); // music with the ride
+    }
     if (ride.finished && !before.finished) celebrate(true);
     fire.hidden = !ride.finished || ride.afterFinish < FIRE_AFTER;
     if (ride.water && !before.water) splashScreen(level.theme === "winter");
@@ -961,7 +971,6 @@ async function start(): Promise<void> {
     }
     if (event.code === "KeyM") {
       toggleMusic();
-      draw(); // the menu shows whether the music is muted
     }
   });
   addEventListener("keyup", (event) => {

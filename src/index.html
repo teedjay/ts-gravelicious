@@ -47,6 +47,36 @@
     #style.shown {
       opacity: 1;
     }
+    /* Shown while the music is muted, above every screen. */
+    #mute {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      pointer-events: none;
+      color: #fff;
+      font: 600 11px system-ui, sans-serif;
+      letter-spacing: 0.04em;
+      text-shadow: 0 1px 3px #0009;
+    }
+    #mute[hidden] {
+      display: none;
+    }
+    #mute svg {
+      width: 44px;
+      height: 44px;
+      padding: 9px;
+      box-sizing: border-box;
+      border-radius: 50%;
+      background: #0007;
+      box-shadow: 0 0 0 2px #fff6, 0 2px 8px #0005;
+    }
+    body:has(#mute:not([hidden])) #style {
+      top: 82px;
+    }
     /* After the finish: confetti, and the way on to the next level. */
     .confetti {
       position: fixed;
@@ -627,7 +657,7 @@
   </head>
   <body>
     <canvas></canvas>
-    <div id="fps"></div>
+    <div id="fps" hidden></div>
     <div id="hud"></div>
     <div id="style"></div>
     <div id="fire" hidden>PRESS FIRE FOR NEXT LEVEL</div>
@@ -652,6 +682,14 @@
       W or &uarr; pedal &middot; S or &darr; brake &middot; A/D or &larr;/&rarr; steer
       &middot; Space jump &middot; M music &middot; R restart &middot; Esc pause
       &middot; 1-3 scenery
+    </div>
+    <div id="mute" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"
+        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 9h4l5-4v14l-5-4H4z" fill="#fff" />
+        <path d="M17 9l5 6M22 9l-5 6" />
+      </svg>
+      M to unmute
     </div>
     <div id="error" role="alert" hidden></div>
     <!--SCRIPT-->

@@ -44,6 +44,7 @@ export interface Ride {
   readonly spin: number; // radians left of a spin on ice, 2π down to 0
   readonly spinWay: number; // 1 spins to the right, -1 to the left
   readonly spun: boolean; // spun on this patch of ice already
+  readonly slide: number; // 0..1, how hard the tires slide; winter only
   readonly turbo: number; // seconds of BlueCow left
   readonly camHeading: number;
   readonly camSwing: number; // -1 left .. 1 right, follows the steering
@@ -71,9 +72,22 @@ const MAX_HEADING = 1.3; // never turns back
 const MUD_DRAG = 1.4; // per second, of the speed
 const ICE_DRAG = 0.7; // per second: the wheels spin and the bike scrapes
 const ICE_GRIP = 1.2; // per second the course follows the heading; 15 on gravel
-// Winter tires hold at most this much sideways, in m/s²: a hard turn at speed
-// slides wide, while a slower one grips as in summer.
+// Winter tires hold at most WINTER_GRIP sideways, in m/s², up to GRIP_SPEED:
+// a hard turn at speed slides wide, while a slower one grips as in summer.
+// Faster, the grip falls smoothly toward GRIP_FLOOR: 15.1 at the top speed of
+// 22 m/s on gravel, 10 at 30 m/s and 9.2 at a BlueCow's 39 m/s.
 const WINTER_GRIP = 22;
+const GRIP_SPEED = 12; // m/s
+const GRIP_FLOOR = 9;
+// Packed snow on single tracks holds full grip up to a higher speed.
+const TRACK_GRIP_SPEED = 18; // m/s
+const SNOW_TRACK_DRAG = 0.005; // air drag on packed snow; 0.006 on a summer track
+const GRIP_FALL = 9.8; // m/s above GRIP_SPEED to lose half of the difference
+const COURSE_RATE = 15; // per second the course follows the heading on gravel
+// Course lag, in radians beyond what the grip holds, before the tires slide,
+// and the lag over that for a full slide.
+const SLIDE_LAG = 0.03;
+const SLIDE_FULL = 0.25;
 // Steering on ice at speed spins the bike once around, and costs speed.
 const SPIN_SPEED = 9; // m/s
 const SPIN_SECONDS = 0.6;
@@ -99,6 +113,16 @@ const approach = (from: number, to: number, rate: number, dt: number) =>
   from + (to - from) * (1 - Math.exp(-rate * dt));
 const clamp = (v: number, lo: number, hi: number) =>
   Math.max(lo, Math.min(hi, v));
+
+/**
+ * The most sideways acceleration winter tires hold at a speed, in m/s², on
+ * gravel or, with `track`, on the packed snow of a single track.
+ */
+export function winterGrip(speed: number, track = false): number {
+  const from = track ? TRACK_GRIP_SPEED : GRIP_SPEED;
+  const over = Math.max(0, speed - from) / GRIP_FALL;
+  return GRIP_FLOOR + (WINTER_GRIP - GRIP_FLOOR) / (1 + over ** 4);
+}
 
 export function startRide(level: Level): Ride {
   const gravel = level.roads[0]!;
@@ -146,6 +170,7 @@ export function startRide(level: Level): Ride {
     spin: 0,
     spinWay: 1,
     spun: false,
+    slide: 0,
     turbo: 0,
     camHeading: gravel.headingAt(0),
     camSwing: 0,
@@ -208,10 +233,17 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
   // On ice the bike keeps sliding the way it went. Winter: less grip in hard
   // turns at speed, so the bike drifts wide unless the rider slows down.
   let course = grip
-    ? approach(r.course, heading, r.ice ? ICE_GRIP : skid ? 2.5 : 15, dt)
+    ? approach(
+      r.course,
+      heading,
+      r.ice ? ICE_GRIP : skid ? 2.5 : COURSE_RATE,
+      dt,
+    )
     : r.course;
-  if (grip && level.theme === "winter" && !r.ice && !skid) {
-    const most = WINTER_GRIP / Math.max(r.speed, 1) * dt;
+  const winter = level.theme === "winter";
+  const packed = under.kind === "track" && !r.offRoad;
+  if (grip && winter && !r.ice && !skid) {
+    const most = winterGrip(r.speed, packed) / Math.max(r.speed, 1) * dt;
     course = r.course + clamp(course - r.course, -most, most);
   }
 
@@ -234,8 +266,8 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
     if (r.offRoad) speed -= speed * 0.22 * dt;
     speed -= (0.4 + SLOPE_PULL * grade) * dt;
   }
-  // Packed single track rolls faster than loose gravel.
-  const drag = (under.kind === "track" && !r.offRoad ? 0.006 : 0.0075) *
+  // Packed single track rolls faster than loose gravel, packed snow faster still.
+  const drag = (packed ? winter ? SNOW_TRACK_DRAG : 0.006 : 0.0075) *
     (turbo > 0 ? TURBO_DRAG : 1);
   speed = Math.max(0, speed - drag * speed * speed * dt);
 
@@ -368,6 +400,17 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
       level.groundAt(onto.xAt(p - 8), p - 8)) / 24,
   );
   const finished = r.finished || p >= level.length;
+  // Winter: the tires slide while the course lags the heading by more than
+  // the grip holds, harder with more lag and speed. Ice slides at any lag.
+  let slide = 0;
+  if (winter && gap < CONTACT && !skid && !finished) {
+    const lag = Math.abs(heading - course);
+    const held = ice
+      ? 0
+      : winterGrip(speed, packed) / (COURSE_RATE * Math.max(speed, 1));
+    slide = spin > 0 ? 1 : clamp((lag - held - SLIDE_LAG) / SLIDE_FULL, 0, 1) *
+      clamp((speed - 3) / 15, 0, 1);
+  }
   const pitchWanted = gap < CONTACT
     ? Math.atan(grade)
     : clamp(vy / Math.max(speed, 8), -0.7, 0.7);
@@ -415,6 +458,7 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
     spinWay,
     // Once per patch: leaving the ice allows a new spin on the next one.
     spun: ice && (r.spun || spinNow),
+    slide,
     turbo: boost,
     camHeading: approach(r.camHeading, course, 5, dt),
     // Follows the lean, which is already smooth, so it starts and stops softly.
@@ -468,6 +512,7 @@ export function skipToFinish(ride: Ride, level: Level, meters = 250): Ride {
     ice: false,
     spin: 0,
     spun: false,
+    slide: 0,
     camHeading: heading,
     camSwing: 0,
     camY: y,

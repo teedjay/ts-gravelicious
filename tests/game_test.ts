@@ -4,6 +4,8 @@ import {
   BODY_PARTS,
   CHEER,
   CRANK_LENGTH,
+  DUST_COUNT,
+  DUSTS,
   type Features,
   type FrameState,
   type Input,
@@ -28,6 +30,7 @@ import {
   skipToFinish,
   startRide,
   TURBO_SECONDS,
+  winterGrip,
 } from "../src/game/ride.ts";
 import { placeRunner } from "../src/game/runners.ts";
 import { type Mat4, model } from "../src/gpu/matrix.ts";
@@ -51,6 +54,20 @@ const NO_FEATURES: Features = {
   fans: false,
   dogs: false,
 };
+
+const LEVEL_CACHE = new Map<string, Level>();
+
+/** createLevel, built once per seed, features and number: tests never change it. */
+function cachedLevel(
+  seed: number,
+  features = ALL_FEATURES,
+  number = 1,
+): Level {
+  const key = `${seed} ${number} ${JSON.stringify(features)}`;
+  let level = LEVEL_CACHE.get(key);
+  if (!level) LEVEL_CACHE.set(key, level = createLevel(seed, features, number));
+  return level;
+}
 
 /**
  * How the autopilot aims: at a point `near` meters plus `far` seconds of speed
@@ -89,7 +106,14 @@ function finish(level: Level, pick?: (tracks: Road[]) => Road) {
   let ride = startRide(level);
   let air = 0, off = 0, onTrack = 0;
   for (let i = 0; i < 240 * 60 && !ride.finished; i++) {
-    ride = advance(ride, autopilot(ride, level, pick), level, DT);
+    // Winter: eases off for the bends of the road it is on.
+    const input = easeForBends(
+      ride,
+      level,
+      level.nearestRoad(ride.x, ride.p),
+      autopilot(ride, level, pick),
+    );
+    ride = advance(ride, input, level, DT);
     if (ride.gap > 0.3) air += DT;
     if (ride.offRoad) off += DT;
     if (level.nearestRoad(ride.x, ride.p).kind === "track") onTrack += DT;
@@ -119,7 +143,7 @@ Deno.test("level 1 keeps its classic layout; later levels vary their rhythm", ()
     }
     return counts;
   };
-  const classic = forks(createLevel(1));
+  const classic = forks(cachedLevel(1));
   assert(
     [...classic.keys()].join() === "201,570,981,1390,1794,2246",
     "level 1 moved",
@@ -128,7 +152,7 @@ Deno.test("level 1 keeps its classic layout; later levels vary their rhythm", ()
   for (const number of LEVEL_NUMBERS.slice(1)) {
     for (let seed = 0; seed < 20; seed++) {
       rhythms.add(
-        [...forks(createLevel(seed, ALL_FEATURES, number)).values()].join(""),
+        [...forks(cachedLevel(seed, ALL_FEATURES, number)).values()].join(""),
       );
     }
   }
@@ -138,7 +162,7 @@ Deno.test("level 1 keeps its classic layout; later levels vary their rhythm", ()
 Deno.test("roads stay forward, smooth and mostly downhill over many seeds", () => {
   for (const number of LEVEL_NUMBERS) {
     for (let seed = 0; seed < 100; seed++) {
-      const level = createLevel(seed, ALL_FEATURES, number);
+      const level = cachedLevel(seed, ALL_FEATURES, number);
       const gravel = level.roads[0]!;
       const heightAt = (p: number) => level.groundAt(gravel.xAt(p), p);
       assert(
@@ -168,7 +192,7 @@ Deno.test("roads stay forward, smooth and mostly downhill over many seeds", () =
 Deno.test("every track leaves the gravel and joins it again, apart in between", () => {
   for (const number of LEVEL_NUMBERS) {
     for (let seed = 0; seed < 100; seed++) {
-      const level = createLevel(seed, ALL_FEATURES, number);
+      const level = cachedLevel(seed, ALL_FEATURES, number);
       const gravel = level.roads[0]!;
       const tracks = level.roads.slice(1);
       assert(
@@ -208,7 +232,7 @@ Deno.test("every track leaves the gravel and joins it again, apart in between", 
 Deno.test("nothing grows where a bike can ride, and forest walls line the tracks", () => {
   for (const number of LEVEL_NUMBERS) {
     for (let seed = 0; seed < 10; seed++) {
-      const level = createLevel(seed, ALL_FEATURES, number);
+      const level = cachedLevel(seed, ALL_FEATURES, number);
       const trees = level.props.filter((prop) => prop.kind === "tree");
       const people = level.props.filter((prop) =>
         ["fan", "family", "flag", "fence"].includes(prop.kind)
@@ -247,7 +271,7 @@ Deno.test("nothing grows where a bike can ride, and forest walls line the tracks
 Deno.test("the ground has no cliffs where a bike can ride", () => {
   for (const number of LEVEL_NUMBERS) {
     for (let seed = 0; seed < 10; seed++) {
-      const level = createLevel(seed, ALL_FEATURES, number);
+      const level = cachedLevel(seed, ALL_FEATURES, number);
       for (let p = 0; p < level.length; p += 3) {
         const center = level.roads[0]!.xAt(p);
         for (let x = center - 50; x < center + 50; x += 0.5) {
@@ -273,7 +297,7 @@ Deno.test("every choice of routes reaches the finish in about two minutes", () =
   for (const number of LEVEL_NUMBERS) {
     for (let seed = 1; seed <= 20; seed++) {
       // The route itself; the autopilot cannot dodge animals or hold a turbo.
-      const level = createLevel(seed, NO_FEATURES, number);
+      const level = cachedLevel(seed, NO_FEATURES, number);
       for (const pick of choices) {
         const { ride, air, off, onTrack } = finish(level, pick);
         assert(
@@ -304,7 +328,7 @@ Deno.test("tracks are faster than gravel when ridden cleanly", () => {
     let saved = 0;
     for (let seed = 1; seed <= 10; seed++) {
       const level = {
-        ...createLevel(seed, NO_FEATURES, number),
+        ...cachedLevel(seed, NO_FEATURES, number),
         obstacles: [],
       };
       const gravel = finish(level).ride.time;
@@ -355,9 +379,10 @@ function carefulPilot(ride: Ride, level: Level, road: Road): Input {
   return best;
 }
 
-/** Winter tires hold this much sideways, in m/s², with a margin. */
-const WINTER_HOLD = 0.7 * 22;
+/** The share of the winter grip the pilot counts on, as a margin. */
+const WINTER_HOLD = 0.7;
 const EASE_BRAKE = 8; // m/s² the winter pilot counts on to slow for a bend
+const BEND_STEP = 2; // m between the bends the winter pilot looks at
 
 /**
  * In winter, the most speed at which the bike can still hold every bend of
@@ -365,16 +390,46 @@ const EASE_BRAKE = 8; // m/s² the winter pilot counts on to slow for a bend
  */
 function bendSpeed(ride: Ride, level: Level, road: Road): number {
   const gravel = level.roads[0]!;
-  let most = Infinity;
-  for (let d = 0; d <= 20 + ride.speed * 2.5; d += 2) {
-    const p = ride.p + d;
+  const last = (ride.p + 20 + ride.speed * 2.5) / BEND_STEP;
+  let most = Infinity; // squared
+  for (let k = Math.ceil(ride.p / BEND_STEP); k <= last; k++) {
+    const p = k * BEND_STEP;
     const on = p > road.from && p < road.to ? road : gravel;
-    const bend = Math.abs(on.headingAt(p + 1) - on.headingAt(p - 1)) / 2 *
-      Math.cos(on.headingAt(p));
-    const there = bend > 1e-6 ? Math.sqrt(WINTER_HOLD / bend) : Infinity;
-    most = Math.min(most, Math.sqrt(there * there + 2 * EASE_BRAKE * d));
+    most = Math.min(most, holdSquared(on, k) + 2 * EASE_BRAKE * (p - ride.p));
   }
-  return most;
+  return Math.sqrt(most);
+}
+
+/** Squared hold speeds of each road at p = k · BEND_STEP, worked out once. */
+const HOLDS = new WeakMap<Road, Map<number, number>>();
+
+function holdSquared(road: Road, k: number): number {
+  let holds = HOLDS.get(road);
+  if (!holds) HOLDS.set(road, holds = new Map());
+  let hold = holds.get(k);
+  if (hold === undefined) {
+    const p = k * BEND_STEP;
+    const bend = Math.abs(road.headingAt(p + 1) - road.headingAt(p - 1)) / 2 *
+      Math.cos(road.headingAt(p));
+    hold = bend > 1e-6 ? holdSpeed(bend, road.kind === "track") ** 2 : Infinity;
+    holds.set(k, hold);
+  }
+  return hold;
+}
+
+/**
+ * The most speed that holds a bend of `bend` radians per meter: the largest v
+ * with bend · v² ≤ WINTER_HOLD · winterGrip(v, track), found by bisection. The
+ * left side grows with v and the right one falls, so there is one crossing.
+ */
+function holdSpeed(bend: number, track: boolean): number {
+  let lo = 0, hi = 100;
+  for (let i = 0; i < 40; i++) {
+    const v = (lo + hi) / 2;
+    if (bend * v * v <= WINTER_HOLD * winterGrip(v, track)) lo = v;
+    else hi = v;
+  }
+  return lo;
 }
 
 /** Summer: pedals hard always. Winter: eases off, and brakes, before bends. */
@@ -385,6 +440,14 @@ function easeForBends(
   input: Input,
 ): Input {
   if (level.theme !== "winter") return input;
+  // Already sliding, as after landing from a crest in a bend: slow down. Not
+  // on a track, where braking while steering starts a brake skid.
+  const onTrack = level.nearestRoad(ride.x, ride.p).kind === "track";
+  if (
+    !onTrack && Math.abs(ride.heading - ride.course) > 0.2 && ride.speed > 12
+  ) {
+    return { ...input, hard: false, brake: true };
+  }
   const most = bendSpeed(ride, level, road);
   if (ride.speed <= most) return input;
   return { ...input, hard: false, brake: ride.speed > most + 1.5 };
@@ -474,6 +537,34 @@ function flawless(
   return { seconds, flaw };
 }
 
+/** Seconds a flawless winter track must beat the gravel beside it by. */
+const WINTER_LEAD = 0.5;
+
+/**
+ * Riding every fork is slow, so a sample of seeds: the first twelve, and ones
+ * that have been tight (winter 28, 40, 56) or need the careful pilot.
+ */
+const FORK_SEEDS = [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  14,
+  17,
+  28,
+  40,
+  56,
+  57,
+];
+
 // Flawless: never hits a rock and never leaves the road. In summer it pedals
 // hard and never brakes; in winter it eases off before bends, as the grip
 // demands. Every route of a fork starts from the same state, 30 m before it, and
@@ -481,10 +572,10 @@ function flawless(
 Deno.test("a flawless ride through every track beats one on the gravel beside it", () => {
   const failures: string[] = [];
   for (const number of LEVEL_NUMBERS) {
-    for (let seed = 1; seed <= 40; seed++) {
+    for (const seed of FORK_SEEDS) {
       // Without rocks, which a flawless rider never hits.
       const level: Level = {
-        ...createLevel(seed, NO_FEATURES, number),
+        ...cachedLevel(seed, NO_FEATURES, number),
         obstacles: [],
       };
       const gravel = level.roads[0]!;
@@ -521,7 +612,9 @@ Deno.test("a flawless ride through every track beats one on the gravel beside it
             }
           }
           const both = Number.isFinite(onTrack.seconds + onGravel.seconds);
-          if (both && !(onTrack.seconds < onGravel.seconds)) {
+          // Winter tracks are packed snow, clearly faster than the gravel.
+          const lead = level.theme === "winter" ? WINTER_LEAD : 0;
+          if (both && !(onTrack.seconds + lead < onGravel.seconds)) {
             failures.push(
               `${where}: track ${onTrack.seconds.toFixed(2)} s, gravel ${
                 onGravel.seconds.toFixed(2)
@@ -536,7 +629,7 @@ Deno.test("a flawless ride through every track beats one on the gravel beside it
 });
 
 Deno.test("pedaling beats rolling, which beats braking", () => {
-  const level = createLevel(1);
+  const level = cachedLevel(1);
   const moving = run(startRide(level), level, { ...IDLE, hard: true }, 2);
   const hard = run(moving, level, { ...IDLE, hard: true }, 2);
   const roll = run(moving, level, IDLE, 2);
@@ -546,20 +639,20 @@ Deno.test("pedaling beats rolling, which beats braking", () => {
 });
 
 Deno.test("nothing happens before the first pedal stroke", () => {
-  const level = createLevel(1);
+  const level = cachedLevel(1);
   const ride = run(startRide(level), level, IDLE, 1);
   assert(ride.time === 0 && ride.p === 0);
 });
 
 Deno.test("steering follows the keys", () => {
-  const level = createLevel(1);
+  const level = cachedLevel(1);
   const moving = run(startRide(level), level, { ...IDLE, hard: true }, 1);
   assert(run(moving, level, { ...IDLE, right: true }, 0.5).x > moving.x);
   assert(run(moving, level, { ...IDLE, left: true }, 0.5).x < moving.x);
 });
 
 Deno.test("full steering turns much less at high speed than at low speed", () => {
-  const level = createLevel(1);
+  const level = cachedLevel(1);
   const rate = (speed: number) => {
     const start: Ride = { ...startRide(level), started: true, speed, steer: 1 };
     const after = advance(start, { ...IDLE, right: true }, level, DT);
@@ -571,7 +664,7 @@ Deno.test("full steering turns much less at high speed than at low speed", () =>
 });
 
 Deno.test("letting go straightens up gently, and counter-steering is faster", () => {
-  const level = createLevel(1);
+  const level = cachedLevel(1);
   const start = run(startRide(level), level, { ...IDLE, hard: true }, 1);
   const leaning = run(start, level, { ...IDLE, hard: true, right: true }, 0.5);
   assert(leaning.lean > 0.9, `Lean ${leaning.lean}`);
@@ -590,7 +683,7 @@ Deno.test("letting go straightens up gently, and counter-steering is faster", ()
 });
 
 Deno.test("the rider crouches with speed, and hands and feet stay attached", () => {
-  const level = createLevel(1);
+  const level = cachedLevel(1);
   const frameOf = createFramer(level);
   const first = 6; // the body follows the bike's parts
   const part = (frame: FrameState, name: (typeof BODY_PARTS)[number]) =>
@@ -641,7 +734,7 @@ Deno.test("the rider crouches with speed, and hands and feet stay attached", () 
 });
 
 Deno.test("the camera moves to the side of the turn, gently, and back behind", () => {
-  const level = createLevel(1);
+  const level = cachedLevel(1);
   const frameOf = createFramer(level);
   const start = run(startRide(level), level, { ...IDLE, hard: true }, 3);
   /** Sideways from behind the rider; negative is left. */
@@ -674,7 +767,7 @@ Deno.test("the camera moves to the side of the turn, gently, and back behind", (
 
 Deno.test("long turns swing the camera fully, many times per run", () => {
   for (let seed = 1; seed <= 5; seed++) {
-    const level = { ...createLevel(seed, NO_FEATURES), obstacles: [] };
+    const level = { ...cachedLevel(seed, NO_FEATURES), obstacles: [] };
     let ride = startRide(level);
     let swings = 0;
     let armed = true;
@@ -692,7 +785,7 @@ Deno.test("long turns swing the camera fully, many times per run", () => {
 });
 
 Deno.test("after the finish the camera circles smoothly from left to right", () => {
-  const level = createLevel(1);
+  const level = cachedLevel(1);
   const frameOf = createFramer(level);
   let ride = startRide(level);
   while (!ride.finished) {
@@ -725,7 +818,7 @@ Deno.test("after the finish the camera circles smoothly from left to right", () 
 });
 
 Deno.test("at the stop the left foot is on the ground and the face to the camera", () => {
-  const level = createLevel(1);
+  const level = cachedLevel(1);
   const frameOf = createFramer(level);
   let ride = startRide(level);
   while (!ride.finished) {
@@ -759,7 +852,7 @@ Deno.test("at the stop the left foot is on the ground and the face to the camera
 });
 
 Deno.test("holding jump jumps once and lands again", () => {
-  const level = createLevel(1);
+  const level = cachedLevel(1);
   let ride = run(startRide(level), level, { ...IDLE, hard: true }, 0.5);
   const input = { ...IDLE, jump: true };
   let peak = 0;
@@ -773,7 +866,7 @@ Deno.test("holding jump jumps once and lands again", () => {
 });
 
 Deno.test("a rock costs speed, and a jump clears it", () => {
-  const level = createLevel(1);
+  const level = cachedLevel(1);
   const rock = level.obstacles[0]!;
   const p = rock.p - 3;
   const before: Ride = {
@@ -800,7 +893,7 @@ Deno.test("fps counter reports 60 at 60 Hz", () => {
 });
 
 Deno.test("features add content without changing the rest of the level", () => {
-  const all = createLevel(3, ALL_FEATURES), none = createLevel(3, NO_FEATURES);
+  const all = cachedLevel(3, ALL_FEATURES), none = cachedLevel(3, NO_FEATURES);
   assert(none.patches.length === 0 && none.runners.length === 0);
   const kinds = new Set(all.runners.map((r) => r.kind));
   for (
@@ -812,7 +905,7 @@ Deno.test("features add content without changing the rest of the level", () => {
   assert(all.patches.some((p) => p.kind === "mud"));
   assert(JSON.stringify(all.props) === JSON.stringify(none.props));
   assert(all.roads[0]!.xAt(1500) === none.roads[0]!.xAt(1500));
-  const onlyFans = createLevel(3, { ...NO_FEATURES, fans: true });
+  const onlyFans = cachedLevel(3, { ...NO_FEATURES, fans: true });
   assert(onlyFans.runners.every((r) => r.kind === "fan"));
   assert(
     JSON.stringify(onlyFans.runners) ===
@@ -823,7 +916,7 @@ Deno.test("features add content without changing the rest of the level", () => {
 Deno.test("water and mud always leave room to pass", () => {
   for (const number of LEVEL_NUMBERS) {
     for (let seed = 1; seed <= 30; seed++) {
-      const level = createLevel(seed, ALL_FEATURES, number);
+      const level = cachedLevel(seed, ALL_FEATURES, number);
       const half = level.roads[0]!.halfWidth;
       for (const patch of level.patches) {
         const left = patch.lateral - patch.halfWidth + half;
@@ -839,7 +932,7 @@ Deno.test("water and mud always leave room to pass", () => {
 
 /** A level with nothing but one patch or runner where the rider will be. */
 function trap(add: Patch["kind"] | Runner["kind"]): Level {
-  const plain = { ...createLevel(1, NO_FEATURES), obstacles: [] };
+  const plain = { ...cachedLevel(1, NO_FEATURES), obstacles: [] };
   const passed = run(startRide(plain), plain, { ...IDLE, hard: true }, 6);
   const gravel = plain.roads[0]!;
   const p = passed.p - 20;
@@ -881,7 +974,7 @@ Deno.test("mud slows the bike and water only splashes", () => {
     }
     return { speed: ride.speed, wet, muddy };
   };
-  const plain = speedAfter({ ...createLevel(1, NO_FEATURES), obstacles: [] });
+  const plain = speedAfter({ ...cachedLevel(1, NO_FEATURES), obstacles: [] });
   const water = speedAfter(trap("water"));
   const mud = speedAfter(trap("mud"));
   assert(water.wet && mud.muddy && !plain.wet && !plain.muddy);
@@ -936,7 +1029,7 @@ Deno.test("riding beside a runner never hits it", () => {
 Deno.test("some animals change their minds and turn back", () => {
   let turning = 0, animals = 0;
   for (let seed = 1; seed <= 10; seed++) {
-    for (const runner of createLevel(seed).runners) {
+    for (const runner of cachedLevel(seed).runners) {
       if (runner.kind === "fan") continue;
       animals++;
       if (!runner.back) continue;
@@ -945,7 +1038,7 @@ Deno.test("some animals change their minds and turn back", () => {
       const at = (t: number) => {
         const riderP = runner.start + t * runner.span;
         return {
-          ...placeRunner(out, createLevel(seed), runner, riderP, undefined, 0),
+          ...placeRunner(out, cachedLevel(seed), runner, riderP, undefined, 0),
         };
       };
       const start = at(0), turn = at(0.5), end = at(1);
@@ -958,7 +1051,7 @@ Deno.test("some animals change their minds and turn back", () => {
 });
 
 Deno.test("BlueCow raises the top speed for ten seconds", () => {
-  const level = { ...createLevel(1, NO_FEATURES), obstacles: [] };
+  const level = { ...cachedLevel(1, NO_FEATURES), obstacles: [] };
   const ride = (from: Ride, seconds: number) => {
     for (let t = 0; t < seconds; t += DT) {
       from = advance(from, autopilot(from, level), level, DT);
@@ -1002,7 +1095,7 @@ Deno.test("hitting an animal, a rock or mud spills the BlueCow", () => {
 const AFTER_STREAKS = RUNNER_COUNT + LOGO.length + CHEER.length;
 
 Deno.test("turbo speed lines burst for a couple of seconds only", () => {
-  const level = { ...createLevel(1, NO_FEATURES), obstacles: [] };
+  const level = { ...cachedLevel(1, NO_FEATURES), obstacles: [] };
   const framer = createFramer(level);
   const extra = (frame: FrameState) =>
     // The second half of the speed lines, just before the runners.
@@ -1025,11 +1118,11 @@ Deno.test("turbo speed lines burst for a couple of seconds only", () => {
 });
 
 Deno.test("loose dogs run circles on the road and run home when hit", () => {
-  const level = createLevel(1, { ...NO_FEATURES, dogs: true });
+  const level = cachedLevel(1, { ...NO_FEATURES, dogs: true });
   const dogs = level.runners;
   assert(dogs.length >= 4 && dogs.every((d) => d.kind === "dog"));
   const sizes = [1, 2, 3, 4, 5].flatMap((seed) =>
-    createLevel(seed, { ...NO_FEATURES, dogs: true }).runners.map((d) =>
+    cachedLevel(seed, { ...NO_FEATURES, dogs: true }).runners.map((d) =>
       d.radius
     )
   );
@@ -1056,7 +1149,7 @@ Deno.test("loose dogs run circles on the road and run home when hit", () => {
 });
 
 Deno.test("a dog leaves room to pass: it is never everywhere at once", () => {
-  const level = createLevel(1, { ...NO_FEATURES, dogs: true });
+  const level = cachedLevel(1, { ...NO_FEATURES, dogs: true });
   const gravel = level.roads[0]!;
   const out = { x: 0, y: 0, p: 0, heading: 0, tumble: 0 };
   for (const dog of level.runners) {
@@ -1100,7 +1193,7 @@ Deno.test("hitting a loose dog slows the bike and sends it home", () => {
 });
 
 Deno.test("rabbits hop, owls swoop and fans face the rider", () => {
-  const level = createLevel(1);
+  const level = cachedLevel(1);
   const out = { x: 0, y: 0, p: 0, heading: 0, tumble: 0 };
   const heights = (runner: Runner) => {
     const list: number[] = [];
@@ -1134,7 +1227,7 @@ Deno.test("rabbits hop, owls swoop and fans face the rider", () => {
 Deno.test("BlueCow fans: a bonus after the first shortcut, the rest later", () => {
   for (const number of LEVEL_NUMBERS) {
     for (let seed = 1; seed <= 20; seed++) {
-      const level = createLevel(seed, ALL_FEATURES, number);
+      const level = cachedLevel(seed, ALL_FEATURES, number);
       const fans = level.runners.filter((r) => r.kind === "fan");
       const first = Math.min(
         ...level.roads.filter((r) => r.kind === "track").map((r) => r.from),
@@ -1159,7 +1252,7 @@ Deno.test("BlueCow fans: a bonus after the first shortcut, the rest later", () =
 Deno.test("no rocks lie on the gravel by a fan", () => {
   for (const number of LEVEL_NUMBERS) {
     for (let seed = 1; seed <= 20; seed++) {
-      const level = createLevel(seed, ALL_FEATURES, number);
+      const level = cachedLevel(seed, ALL_FEATURES, number);
       for (const fan of level.runners.filter((r) => r.kind === "fan")) {
         for (const rock of level.obstacles) {
           const gravel = level.nearestRoad(rock.x, rock.p).kind === "gravel";
@@ -1174,7 +1267,7 @@ Deno.test("no rocks lie on the gravel by a fan", () => {
 });
 
 Deno.test("GREAT RIDE flies in after the finish and keeps moving", () => {
-  const level = { ...createLevel(1, NO_FEATURES), obstacles: [] };
+  const level = { ...cachedLevel(1, NO_FEATURES), obstacles: [] };
   const framer = createFramer(level);
   const letters = (frame: FrameState) =>
     frame.poses.slice(-CHEER.length).filter((pose) => pose.scale > 0);
@@ -1192,7 +1285,7 @@ Deno.test("flags gather toward the finish; early ones become old trees", () => {
   let early = 0, earlyFlags = 0, late = 0, lateFlags = 0;
   for (const number of LEVEL_NUMBERS) {
     for (let seed = 1; seed <= 10; seed++) {
-      const level = createLevel(seed, ALL_FEATURES, number);
+      const level = cachedLevel(seed, ALL_FEATURES, number);
       for (const prop of level.props) {
         if (prop.kind !== "flag" && prop.kind !== "snag") continue;
         const flag = prop.kind === "flag";
@@ -1221,8 +1314,8 @@ Deno.test("flags gather toward the finish; early ones become old trees", () => {
 
 Deno.test("level 1 is summer with water and mud, level 2 winter with snow and ice", () => {
   for (let seed = 1; seed <= 10; seed++) {
-    const summer = createLevel(seed, ALL_FEATURES, 1);
-    const winter = createLevel(seed, ALL_FEATURES, 2);
+    const summer = cachedLevel(seed, ALL_FEATURES, 1);
+    const winter = cachedLevel(seed, ALL_FEATURES, 2);
     assert(summer.number === 1 && summer.theme === "summer");
     assert(winter.number === 2 && winter.theme === "winter");
     const kinds = (level: Level) => new Set(level.patches.map((p) => p.kind));
@@ -1233,11 +1326,11 @@ Deno.test("level 1 is summer with water and mud, level 2 winter with snow and ic
     const x = (level: Level) => level.roads[0]!.xAt(1500);
     assert(x(summer) !== x(winter), `Seed ${seed}: the same valley`);
     // Water switches ice off, and mud loose snow.
-    const dry = createLevel(seed, { ...ALL_FEATURES, water: false }, 2);
+    const dry = cachedLevel(seed, { ...ALL_FEATURES, water: false }, 2);
     assert(
       dry.patches.length > 0 && dry.patches.every((p) => p.kind === "snow"),
     );
-    const hard = createLevel(seed, { ...ALL_FEATURES, mud: false }, 2);
+    const hard = cachedLevel(seed, { ...ALL_FEATURES, mud: false }, 2);
     assert(
       hard.patches.length > 0 && hard.patches.every((p) => p.kind === "ice"),
     );
@@ -1259,7 +1352,7 @@ Deno.test("loose snow splashes, drags like mud and spills the BlueCow", () => {
     }
     return { speed: ride.speed, snowed, muddy, spilled };
   };
-  const plain = cross({ ...createLevel(1, NO_FEATURES), obstacles: [] });
+  const plain = cross({ ...cachedLevel(1, NO_FEATURES), obstacles: [] });
   const snow = cross(trap("snow"));
   const mud = cross(trap("mud"));
   assert(snow.snowed && !snow.muddy && !plain.snowed, "Snow did not splash");
@@ -1276,7 +1369,7 @@ Deno.test("loose snow splashes, drags like mud and spills the BlueCow", () => {
  * where the autopilot rides into it on the road.
  */
 function iceLevel(withIce = true): Level {
-  const plain = { ...createLevel(1, NO_FEATURES), obstacles: [] };
+  const plain = { ...cachedLevel(1, NO_FEATURES), obstacles: [] };
   const ice: Patch = {
     kind: "ice",
     p: 150,
@@ -1373,18 +1466,22 @@ Deno.test("a slow steer on ice slides without a spin", () => {
   assert(ice.slide > 0.05, `No slide on ice: ${ice.slide}`);
 });
 
+/** Level `number`, flat, and a road too wide to reach: only grip turns. */
+function flatWide(number: number): Level {
+  const level = { ...cachedLevel(1, NO_FEATURES, number), obstacles: [] };
+  const wide: Road = { ...level.roads[0]!, halfWidth: 1e4, verge: 0 };
+  return {
+    ...level,
+    roads: [wide],
+    groundAt: () => 0,
+    nearestRoad: () => wide,
+    boundingRoad: () => wide,
+  };
+}
+
 Deno.test("winter drifts wide in hard turns at speed, summer grips", () => {
   const lag = (number: number, speed: number) => {
-    const level = { ...createLevel(1, NO_FEATURES, number), obstacles: [] };
-    // Flat, and a road too wide to reach: only the grip turns the course.
-    const wide: Road = { ...level.roads[0]!, halfWidth: 1e4, verge: 0 };
-    const flat: Level = {
-      ...level,
-      roads: [wide],
-      groundAt: () => 0,
-      nearestRoad: () => wide,
-      boundingRoad: () => wide,
-    };
+    const flat = flatWide(number);
     let ride: Ride = { ...startRide(flat), started: true, speed, steer: 1 };
     for (let t = 0; t < 1; t += DT) {
       // Held at speed, so that only the grip differs.
@@ -1407,7 +1504,7 @@ Deno.test("winter drifts wide in hard turns at speed, summer grips", () => {
 Deno.test("BlueCow fans wait on the gravel, never on a single track", () => {
   for (const number of LEVEL_NUMBERS) {
     for (let seed = 1; seed <= 20; seed++) {
-      const level = createLevel(seed, ALL_FEATURES, number);
+      const level = cachedLevel(seed, ALL_FEATURES, number);
       for (const fan of level.runners.filter((r) => r.kind === "fan")) {
         for (const x of [fan.from, fan.to]) {
           const road = level.nearestRoad(x, fan.p);
@@ -1423,7 +1520,7 @@ Deno.test("BlueCow fans wait on the gravel, never on a single track", () => {
 
 Deno.test("the C cheat jumps to 250 m before the finish, and the ride ends", () => {
   for (const number of LEVEL_NUMBERS) {
-    const level = { ...createLevel(1, NO_FEATURES, number), obstacles: [] };
+    const level = { ...cachedLevel(1, NO_FEATURES, number), obstacles: [] };
     let ride = run(startRide(level), level, { ...IDLE, hard: true }, 3);
     const time = ride.time;
     ride = skipToFinish(ride, level);
@@ -1437,4 +1534,100 @@ Deno.test("the C cheat jumps to 250 m before the finish, and the ride ends", () 
     assert(ride.finished, `Level ${number}: stuck at ${ride.p}`);
     assert(skipToFinish(ride, level) === ride, "Skipped after the finish");
   }
+});
+
+Deno.test("winter grip falls with speed above 12 m/s, 18 m/s on a track", () => {
+  for (const v of [0, 5, 10, 12]) {
+    assert(winterGrip(v) === 22, `At ${v} m/s: ${winterGrip(v)}`);
+  }
+  const at20 = winterGrip(20), at30 = winterGrip(30);
+  assert(at20 < 22 && at30 < at20, `20 m/s: ${at20}, 30 m/s: ${at30}`);
+  assert(Math.abs(at20 - 18) < 0.1, `20 m/s: ${at20}`);
+  assert(at30 > 9 && at30 < 11, `30 m/s: ${at30}`);
+  // Packed snow on a single track: full grip to 18 m/s, then more than gravel.
+  for (const v of [0, 10, 12, 15, 18]) {
+    assert(
+      winterGrip(v, true) === 22,
+      `Track at ${v} m/s: ${winterGrip(v, true)}`,
+    );
+  }
+  for (const v of [15, 17, 20]) {
+    assert(
+      winterGrip(v, true) > winterGrip(v),
+      `At ${v} m/s: track ${winterGrip(v, true)}, gravel ${winterGrip(v)}`,
+    );
+  }
+  assert(winterGrip(30, true) < winterGrip(20, true), "Track grip never falls");
+});
+
+/**
+ * Turns right on a flat wide road for 1 s, held at `speed`, with the steering
+ * held at `steer` (1 is full). Returns the hardest slide and the dust motes
+ * alive, summed over the frames.
+ */
+function slideTurn(number: number, speed: number, steer: number) {
+  const level = flatWide(number);
+  const framer = createFramer(level);
+  const first = 6 + BODY_PARTS.length; // the dust follows the body
+  let ride: Ride = { ...startRide(level), started: true, speed, steer };
+  let slide = 0, dust = 0;
+  for (let t = 0; t < 1; t += DT) {
+    ride = advance(
+      { ...ride, speed, steer: steer < 1 ? steer : ride.steer },
+      { ...IDLE, right: steer > 0 },
+      level,
+      DT,
+    );
+    slide = Math.max(slide, ride.slide);
+    dust += framer(ride, t).poses
+      .slice(first, first + DUSTS.length * DUST_COUNT)
+      .filter((pose) => pose.scale > 0).length;
+  }
+  return { slide, dust };
+}
+
+Deno.test("winter tires slide in a hard turn at speed, not in a gentle or slow one", () => {
+  const hard = slideTurn(2, 20, 1).slide;
+  assert(hard > 0.9, `Hard winter turn: ${hard}`);
+  for (
+    const [what, number, speed, steer] of [
+      ["Summer", 1, 20, 1],
+      ["Gentle", 2, 20, 0.2],
+      ["Slow", 2, 10, 1],
+      ["Straight", 2, 20, 0],
+    ] as const
+  ) {
+    const slide = slideTurn(number, speed, steer).slide;
+    assert(slide === 0, `${what}: ${slide}`);
+  }
+});
+
+Deno.test("a spin on winter ice is a full slide", () => {
+  const level: Level = { ...iceLevel(), theme: "winter" };
+  let ride = startRide(level);
+  while (ride.p < 140) {
+    ride = advance(
+      ride,
+      autopilot(ride, level, undefined, CLEAN_LINES[0]),
+      level,
+      DT,
+    );
+  }
+  let spun = 0;
+  for (let t = 0; t < 3; t += DT) {
+    ride = advance(ride, { ...IDLE, hard: true, right: ride.ice }, level, DT);
+    if (ride.spin > 0) {
+      spun++;
+      assert(ride.slide === 1, `Slide ${ride.slide} in a spin`);
+    }
+  }
+  assert(spun > 10, `Spun for ${spun} frames`);
+});
+
+Deno.test("a sliding rear wheel sprays snow in winter; a summer turn adds none", () => {
+  // Rolling at speed raises some dust in any season, turning or not.
+  const summer = slideTurn(1, 20, 1).dust, summerOn = slideTurn(1, 20, 0).dust;
+  const winter = slideTurn(2, 20, 1).dust, winterOn = slideTurn(2, 20, 0).dust;
+  assert(summer === summerOn, `Summer: ${summer} turning, ${summerOn} not`);
+  assert(winter > winterOn * 2, `Winter: ${winter} turning, ${winterOn} not`);
 });

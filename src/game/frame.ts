@@ -39,6 +39,7 @@ const pose = (): Mutable<Pose> => ({
 
 const NEAR = 5; // meters from the camera where dust starts to shrink
 const WATER = DUSTS.indexOf("water");
+const SLIDE_SHOWS = 0.05; // Ride.slide from which the tire throws snow
 const MUD = DUSTS.indexOf("mud");
 const RUSH = 45; // m/s that speed lines add in turbo
 const BURST_SECONDS = 2; // of turbo speed lines at full strength
@@ -123,7 +124,7 @@ export function createFramer(
     }));
   const pools = DUSTS.map(motes);
   const next = DUSTS.map(() => 0);
-  let cloudDebt = 0, chipDebt = 0, wetDebt = 0;
+  let cloudDebt = 0, chipDebt = 0, wetDebt = 0, slideDebt = 0;
 
   /** One mote from the back tire, carried along by part of its speed. */
   function emit(
@@ -134,18 +135,21 @@ export function createFramer(
     carry: number,
     spray: number,
     lift: number,
+    aging = 1, // times the usual rate of aging: below 1 lives longer
   ): void {
     const pool = pools[surface]!;
     const d = pool[next[surface]!]!;
     next[surface] = (next[surface]! + 1) % DUST_COUNT;
     const sin = Math.sin(ride.course), cos = Math.cos(ride.course);
-    // In a skid the back wheel slides out and throws to the outside.
-    const out = ride.skid ? Math.sign(ride.course - ride.heading) : 0;
+    // In a skid or a slide the back wheel slides out and throws to the outside.
+    const out = ride.skid || ride.slide > 0
+      ? Math.sign(ride.course - ride.heading)
+      : 0;
     const side = spread(spray) + out * spray * (0.5 + random());
     d.age = 0;
     d.chip = chip;
     d.size = size * (0.6 + 0.8 * random());
-    d.rate = chip ? 1.1 + random() * 0.6 : 0.75 + random() * 0.5;
+    d.rate = (chip ? 1.1 + random() * 0.6 : 0.75 + random() * 0.5) * aging;
     d.x = ride.x - Math.sin(ride.heading) * 0.6 + spread(0.3);
     d.y = ride.y - ride.gap + (chip ? 0.05 : d.size * 0.2);
     d.z = -ride.p + Math.cos(ride.heading) * 0.6 + spread(0.3);
@@ -236,6 +240,23 @@ export function createFramer(
       // A spin sprays ice chips to all sides.
       else if (spinning) emit(ride, MUD, true, 0.12, 0.4, 8, 3 + 3 * fast);
       else if (ride.ice) emit(ride, MUD, true, 0.1, 0.6, 3, 3 + 3 * fast);
+    }
+
+    // Winter: a sliding rear tire throws a rooster tail of snow, or of ice
+    // chips on ice, up and to the outside. Plenty already at a moderate slide.
+    const slide = ride.slide > SLIDE_SHOWS ? 0.4 + 0.6 * ride.slide : 0;
+    if (slide > 0) slideDebt += dt * slide * (35 + 20 * fast);
+    else slideDebt = 0;
+    for (; slideDebt >= 1; slideDebt--) {
+      const clump = slideDebt % 3 < 1;
+      if (ride.ice) {
+        emit(ride, MUD, true, 0.16, 0.45, 8, 3.5 + 3 * fast);
+        if (clump) emit(ride, MUD, false, 0.45, 0.5, 6, 2.2, 0.8);
+      } else {
+        const size = 0.55 + 0.5 * ride.slide;
+        emit(ride, surface, false, size, 0.55, 7, 2.8, 0.7);
+        if (clump) emit(ride, surface, true, 0.18, 0.5, 8, 4 + 2 * fast);
+      }
     }
 
     for (const pool of pools) {
