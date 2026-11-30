@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out the game
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install Deno
         uses: denoland/setup-deno@v2
@@ -33,7 +33,7 @@ jobs:
           deno task build
 
       - name: Check out the site
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: teedjay/teedjay.github.io
           ref: master
