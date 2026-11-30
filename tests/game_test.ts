@@ -109,6 +109,32 @@ Deno.test("the same seed gives the same level, another seed a different one", ()
   assert(x(a) === x(b) && x(a) !== x(c));
 });
 
+Deno.test("level 1 keeps its classic layout; later levels vary their rhythm", () => {
+  // Where tracks leave the gravel, and how many leave together, e.g. "12121".
+  const forks = (level: Level) => {
+    const counts = new Map<number, number>();
+    for (const track of level.roads.slice(1)) {
+      const at = Math.round(track.from);
+      counts.set(at, (counts.get(at) ?? 0) + 1);
+    }
+    return counts;
+  };
+  const classic = forks(createLevel(1));
+  assert(
+    [...classic.keys()].join() === "201,570,981,1390,1794,2246",
+    "level 1 moved",
+  );
+  const rhythms = new Set<string>();
+  for (const number of LEVEL_NUMBERS.slice(1)) {
+    for (let seed = 0; seed < 20; seed++) {
+      rhythms.add(
+        [...forks(createLevel(seed, ALL_FEATURES, number)).values()].join(""),
+      );
+    }
+  }
+  assert(rhythms.size >= 8, `only ${rhythms.size} rhythms`);
+});
+
 Deno.test("roads stay forward, smooth and mostly downhill over many seeds", () => {
   for (const number of LEVEL_NUMBERS) {
     for (let seed = 0; seed < 100; seed++) {

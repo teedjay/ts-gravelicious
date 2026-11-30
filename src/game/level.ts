@@ -108,6 +108,8 @@ export function createLevel(
 ): Level {
   const theme = LEVELS[number - 1]?.theme ?? "summer";
   const winter = theme === "winter";
+  // Level 1 keeps its classic, even rhythm; later levels vary theirs.
+  const varied = number > 1;
   seed += (number - 1) * 100_003;
   const random = createRandom(seed);
   const between = (lo: number, hi: number) => lo + random() * (hi - lo);
@@ -144,22 +146,31 @@ export function createLevel(
         (t) => Math.asin(from + (to - from) * (0.75 * t + 0.25 * smooth(t))),
       );
     };
+    // Sweeps of random number and depth, sometimes with a straight
+    // between them, so that every valley has its own rhythm.
     const sweeps = (count: number) => {
       const from = p;
       let side = value > 0.1 ? -1 : value < -0.1 ? 1 : random() < 0.5 ? -1 : 1;
       for (let i = 0; i < count; i++) {
-        sweep(side * between(0.85, MAX_HEADING));
+        sweep(side * between(varied ? 0.55 : 0.85, MAX_HEADING));
         side = -side;
+        if (varied && i < count - 1 && random() < 0.25) {
+          const held = value;
+          ease(held, between(25, 60), () => held);
+        }
       }
-      sweep(between(-0.2, 0.2));
+      sweep(varied ? between(-0.25, 0.25) : between(-0.2, 0.2));
       sweepers.push({ from, to: p });
     };
     turn(between(-0.3, 0.3));
     while (p < LENGTH - 600) {
-      sweeps(random() < 0.5 ? 2 : 3);
-      const length = between(250, 320);
+      if (varied) {
+        const pick = random();
+        sweeps(pick < 0.2 ? 1 : pick < 0.65 ? 2 : 3);
+      } else sweeps(random() < 0.5 ? 2 : 3);
+      const length = varied ? between(220, 340) : between(250, 320);
       forks.push({ from: p, to: p + length });
-      p += length + between(0, 15);
+      p += length + between(0, varied ? 40 : 15);
     }
     while (p < LENGTH - 250) sweeps(2);
     turn(0);
@@ -216,13 +227,14 @@ export function createLevel(
     swing(
       gravelXs,
       fork,
-      side * between(25, 30),
-      6,
-      between(120, 140),
+      side * (varied ? between(24, 31) : between(25, 30)),
+      varied ? between(4, 8) : 6,
+      varied ? between(110, 150) : between(120, 140),
       0,
     );
-    // Every other fork has a third route.
-    const offsets = index % 2 === 0 ? [-8] : [0, -24];
+    // A third route: at every other fork on level 1, at random later on.
+    const third = varied ? random() >= 0.5 : index % 2 === 1;
+    const offsets = third ? [0, -24] : [-8];
     offsets.forEach((offset, i) => {
       const xs = base.slice();
       swing(xs, fork, side * offset, 2.5, between(72, 85), TRACK_RADIUS);
