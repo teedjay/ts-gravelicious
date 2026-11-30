@@ -31,6 +31,7 @@ import {
   playSplash,
   playSquelch,
   playStruck,
+  playTempleBell,
   playThud,
   type SlideSound,
   startBrake,
@@ -118,8 +119,18 @@ function fail(message: string): void {
 
 let muted = false;
 let musicLevel = 0;
-let song = 0; // in SONGS; NO_MUSIC plays none during the ride
+// In SONGS; or FOLLOW_LEVEL, each level's own song; or NO_MUSIC, none.
+const FOLLOW_LEVEL = -2;
 const NO_MUSIC = -1;
+let song = FOLLOW_LEVEL;
+/** The song that belongs to each theme, when the music follows the level. */
+const THEME_SONGS: Readonly<Record<Theme, string>> = {
+  summer: "Summer Breeze",
+  winter: "Black Ice",
+  spring: "Sakura Rush",
+};
+const songOf = (theme: Theme): number =>
+  Math.max(0, SONGS.findIndex((tune) => tune.name === THEME_SONGS[theme]));
 let player: MusicPlayer | undefined;
 
 /** Fades the music out or back in; sound effects keep playing. */
@@ -322,7 +333,10 @@ function splashScreen(snow: boolean): void {
 
 const SNOWFLAKES = 60;
 
-/** Light snow that falls over the screen while the rider is in the forest. */
+/**
+ * Light snow, or cherry petals in spring, that falls over the screen while the
+ * rider is in the forest.
+ */
 function createSnowfall(): HTMLElement {
   const snow = document.createElement("div");
   snow.id = "snow";
@@ -347,7 +361,7 @@ async function start(): Promise<void> {
   let number = 1; // the level, in LEVELS
   let level = createLevel(seed, features, number);
   // The chosen style of each theme, as an index in THEME_STYLES.
-  const looks: Record<Theme, number> = { summer: 0, winter: 0 };
+  const looks: Record<Theme, number> = { summer: 0, winter: 0, spring: 0 };
   const styleOf = (theme: Theme) => THEME_STYLES[theme][looks[theme]]!;
   let style = styleOf(level.theme);
   const snowfall = createSnowfall();
@@ -412,7 +426,10 @@ async function start(): Promise<void> {
     }
     try {
       player?.stop();
-      if (audio) playFanfare(audio);
+      if (audio) {
+        playFanfare(audio);
+        if (level.theme === "spring") playTempleBell(audio);
+      }
     } catch (error) {
       console.warn("Audio unavailable:", error);
     }
@@ -502,6 +519,15 @@ async function start(): Promise<void> {
       { label: "Features", act: () => open("features") },
     ],
     music: [
+      {
+        // Each level plays its own song: the default.
+        label: "Follow Level",
+        value: () => song === FOLLOW_LEVEL ? "\u2713 chosen" : "",
+        act: () => {
+          song = FOLLOW_LEVEL;
+          player?.stop();
+        },
+      },
       {
         // The fanfare still plays at the finish.
         label: "No Background Music",
@@ -749,10 +775,10 @@ async function start(): Promise<void> {
           const hops = (t: number) =>
             Math.floor(t * Math.abs(runner.to - runner.from) / RABBIT_HOP);
           if (hops(is) > hops(was) && gain > 0) {
-            playCall(audio!, "rabbit", pan, gain);
+            playCall(audio!, level.theme, "rabbit", pan, gain);
           }
         } else if (runner.kind !== "dog" && was < CALL_AT && is >= CALL_AT) {
-          playCall(audio!, runner.kind, pan, gain);
+          playCall(audio!, level.theme, runner.kind, pan, gain);
         }
       });
       for (const struck of ride.struck.slice(before.struck.length)) {
@@ -760,6 +786,7 @@ async function start(): Promise<void> {
         if (!runner) continue;
         playStruck(
           audio,
+          level.theme,
           runner.kind,
           heard(state, struck.index)[0],
           runner.variant,
@@ -788,7 +815,7 @@ async function start(): Promise<void> {
       const [pan, gain] = heard(lastState, index);
       try {
         if (audio && gain > 0) {
-          playCall(audio, "dog", pan, gain, runner.variant);
+          playCall(audio, level.theme, "dog", pan, gain, runner.variant);
         }
       } catch (error) {
         console.warn("Audio unavailable:", error);
@@ -929,15 +956,18 @@ async function start(): Promise<void> {
     if (!paused) ride = advance(ride, input, level, Math.min(dt, 0.1));
     playEvents(before, ride, level.theme);
     if (ride.started && !before.started && song !== NO_MUSIC) {
-      player?.start(); // music with the ride
+      // Music with the ride: the level's own song, or the one chosen.
+      player?.select(song === FOLLOW_LEVEL ? songOf(level.theme) : song);
+      player?.start();
     }
     if (ride.finished && !before.finished) celebrate(true);
     fire.hidden = !ride.finished || ride.afterFinish < FIRE_AFTER;
     if (ride.water && !before.water) splashScreen(level.theme === "winter");
-    // A little snow falls in the winter forest, on the single tracks.
+    // A little snow, or in spring cherry petals, falls on the single tracks.
+    snowfall.classList.toggle("petals", level.theme === "spring");
     snowfall.classList.toggle(
       "falling",
-      level.theme === "winter" && screen === "ride" &&
+      level.theme !== "summer" && screen === "ride" &&
         level.nearestRoad(ride.x, ride.p).kind === "track",
     );
     const title = screen === "ride"

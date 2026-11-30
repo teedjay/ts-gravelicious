@@ -3,6 +3,7 @@ import type { Theme } from "../contracts.ts";
 import type { Vec3 } from "./builder.ts";
 import type { Festive } from "./people.ts";
 import * as s from "./shapes.ts";
+import * as j from "./spring.ts";
 
 /** On the bare mountain, and in the forest. */
 export type Zones<T> = readonly [T, T];
@@ -10,7 +11,7 @@ type Shapes = Zones<readonly s.Shape[]>;
 
 export interface Scenery {
   readonly name: string;
-  readonly winter: boolean; // snow everywhere, and people in winter clothes
+  readonly theme: Theme;
   readonly gravel: Vec3;
   readonly center: Vec3; // between the wheel tracks of the gravel
   readonly dirt: Vec3;
@@ -56,7 +57,7 @@ const fjell = (): Scenery => {
   const bells = s.flowers([[0.4, 0.4, 1], [0.6, 0.35, 0.95]], 0.09, 0.22);
   return {
     name: "Norwegian summer",
-    winter: false,
+    theme: "summer",
     gravel: [0.88, 0.8, 0.67],
     center: [0.68, 0.7, 0.42],
     dirt: [0.52, 0.31, 0.18],
@@ -153,7 +154,7 @@ const autumn = (): Scenery => {
   const straw = s.grass(STRAW, [1, 0.88, 0.5]);
   return {
     name: "Golden autumn",
-    winter: false,
+    theme: "summer",
     gravel: [0.86, 0.82, 0.8],
     center: [0.74, 0.62, 0.42],
     dirt: [0.34, 0.2, 0.2],
@@ -242,7 +243,7 @@ const storybook = (): Scenery => {
   const tulips = s.flowers([PINK, PEACH, LILAC, SKY], 0.13, 0.2);
   return {
     name: "Candy storybook",
-    winter: false,
+    theme: "summer",
     gravel: [1, 0.88, 0.7],
     center: [1, 0.7, 0.66],
     dirt: [0.56, 0.24, 0.26],
@@ -336,7 +337,7 @@ const winter = (): Scenery => {
   const rowan = s.dome([0.4, 0.3, 0.28], SNOW, BERRY, true);
   return {
     name: "Norwegian winter",
-    winter: true,
+    theme: "winter",
     // Packed snow with a little sand in the wheel tracks: whiter than the
     // gravel of summer, but greyer than the snowy single tracks.
     gravel: [0.81, 0.79, 0.8],
@@ -397,7 +398,99 @@ const winter = (): Scenery => {
         0.7,
       ]],
       fence: [0.5, 0.34, 0.24],
-      cold: true,
+      dress: "cold",
+    },
+    pole: s.pole(RED, WHITE, RED, WHITE, RED, WHITE),
+  };
+};
+
+const spring = (): Scenery => {
+  const BLOSSOM: Vec3 = [1, 0.72, 0.84];
+  const PETAL: Vec3 = [1, 0.84, 0.9];
+  const VERMILION: Vec3 = [0.92, 0.22, 0.1];
+  const INDIGO: Vec3 = [0.16, 0.2, 0.48];
+  const MATCHA: Vec3 = [0.5, 0.64, 0.26];
+  const CEDAR: Vec3 = [0.08, 0.3, 0.2];
+  const PINE: Vec3 = [0.1, 0.34, 0.2];
+  const LEAF: Vec3 = [0.4, 0.7, 0.2];
+  const MOSS: Vec3 = [0.36, 0.56, 0.16];
+  const STONE: Vec3 = [0.6, 0.6, 0.58];
+  const TILE: Vec3 = [0.3, 0.32, 0.36];
+  const DARK_BARK: Vec3 = [0.3, 0.22, 0.2];
+  const sakura = j.sakura(DARK_BARK, [BLOSSOM, PETAL, [0.98, 0.62, 0.78]]);
+  const weeping = j.weeping(DARK_BARK, [BLOSSOM, [0.96, 0.6, 0.76]]);
+  const pine = j.cloudPine(DARK_BARK, [PINE, [0.14, 0.4, 0.22]]);
+  const maple = j.maple(DARK_BARK, [LEAF, [0.5, 0.76, 0.24], LEAF, RED]);
+  const sugi = s.spruce([CEDAR, [0.1, 0.34, 0.22]], [0.2, 0.46, 0.26], 5, 0.11);
+  const bamboo = j.bamboo([[0.46, 0.66, 0.26], [0.36, 0.58, 0.22]]);
+  const azalea = s.dome(
+    [0.3, 0.46, 0.18],
+    [0.94, 0.3, 0.58],
+    [1, 0.6, 0.8],
+    false,
+  );
+  const clipped = s.thicket([[0.2, 0.46, 0.18], [0.28, 0.54, 0.2]], false);
+  const kerria = s.dome(
+    [0.3, 0.55, 0.2],
+    [0.5, 0.7, 0.2],
+    [1, 0.8, 0.1],
+    false,
+  );
+  const fern = s.fern([0.22, 0.56, 0.18], [0.5, 0.74, 0.2]);
+  const moss = s.cushion([0.24, 0.46, 0.14], MOSS, [0.5, 0.7, 0.2]);
+  const violets = s.flowers([[0.5, 0.3, 0.85], [0.62, 0.4, 0.95]], 0.1, 0.1);
+  const petals = s.cushion(BLOSSOM, PETAL, WHITE);
+  return {
+    name: "Japanese spring",
+    theme: "spring",
+    // Pale granite sand on the gravel; dark earth on the single tracks.
+    gravel: [0.9, 0.87, 0.8],
+    center: [0.74, 0.76, 0.58],
+    dirt: [0.44, 0.28, 0.2],
+    verge: [[0.54, 0.8, 0.3], [0.44, 0.72, 0.26]],
+    ground: [[0.48, 0.74, 0.28], [0.26, 0.52, 0.2]],
+    patch: [[1, 0.76, 0.86], [0.86, 0.64, 0.74]], // fallen petals
+    tree: [[sakura, maple, pine, weeping, sakura], [
+      sugi,
+      bamboo,
+      sakura,
+      sugi,
+      maple,
+      bamboo,
+    ]],
+    bush: [[azalea, clipped, kerria], [fern, azalea, clipped, kerria]],
+    tuft: [
+      [s.grass(LEAF, [0.6, 0.82, 0.3]), violets, petals],
+      [moss, fern, petals, violets],
+    ],
+    rock: [
+      [s.boulder(STONE, [0.8, 0.8, 0.76]), s.slab(STONE, MOSS)],
+      [s.boulder(STONE, MOSS), s.pebble(STONE, MOSS)],
+    ],
+    landmarks: [
+      [
+        j.shrineGate(VERMILION),
+        j.lanterns,
+        j.jizo(RED),
+        j.teahouse([0.9, 0.84, 0.7], [0.5, 0.42, 0.3], RED, INDIGO),
+        j.bridge(VERMILION, [0.2, 0.55, 0.7]),
+        j.hanami([0.2, 0.45, 0.9], sakura),
+      ],
+      [
+        j.pagoda(VERMILION, TILE, [0.85, 0.7, 0.3]),
+        j.temple(WHITE, VERMILION, TILE),
+        j.shrine([0.62, 0.44, 0.28], TILE, VERMILION),
+        j.toriiRow(VERMILION),
+        j.statues(RED, [0.5, 0.36, 0.24], [0.82, 0.7, 0.42]),
+        s.waterfall(STONE, MOSS),
+        j.lanterns,
+      ],
+    ],
+    festive: {
+      flag: [WHITE, WHITE, RED],
+      shirts: [INDIGO, [1, 0.66, 0.78], VERMILION, MATCHA, WHITE],
+      fence: [0.74, 0.7, 0.38], // bamboo
+      dress: "yukata",
     },
     pole: s.pole(RED, WHITE, RED, WHITE, RED, WHITE),
   };
@@ -408,10 +501,12 @@ export const SCENERY: readonly Scenery[] = [
   autumn(),
   storybook(),
   winter(),
+  spring(),
 ];
 
 /** Which styles (indices in SCENERY) belong to each theme; the first is default. */
 export const THEME_STYLES: Readonly<Record<Theme, readonly number[]>> = {
   summer: [0, 1, 2],
   winter: [3],
+  spring: [4],
 };

@@ -68,7 +68,7 @@ export const ALL_FEATURES: Features = {
  * Something lying on the gravel: an ellipse along it, never its whole width.
  * Water splashes; mud drags and spills the BlueCow. Winter swaps them for
  * ice, where steering at speed spins the bike, and loose snow, which drags
- * like mud and splashes like water.
+ * like mud and splashes like water. Spring uses water and mud.
  */
 export interface Patch {
   readonly kind: "water" | "mud" | "snow" | "ice";
@@ -79,7 +79,9 @@ export interface Patch {
 }
 
 /**
- * An animal crossing a track, or a fan running onto the gravel. It moves as
+ * An animal crossing a track, or a fan running onto the gravel. The kind is a
+ * role; the art picks the species per theme (in winter the moose is a
+ * reindeer, in spring a sika deer, and so on). It moves as
  * the rider comes: its progress goes from 0 to 1 while the rider goes from
  * p = start to p = start + span, and then stays at 1.
  */
@@ -111,15 +113,21 @@ export interface Road {
 }
 
 /** The look and weather of a level. */
-export type Theme = "summer" | "winter";
+export type Theme = "summer" | "winter" | "spring";
 
-/** The levels in the order they are played; level n is LEVELS[n - 1]. */
+/**
+ * The levels in the order they are played; level n is LEVELS[n - 1]. In a
+ * `split` level every fork sends one single track off on each side of the
+ * gravel (slots -1 and +1), with the gravel in the middle.
+ */
 export const LEVELS: readonly {
   readonly name: string;
   readonly theme: Theme;
+  readonly split: boolean;
 }[] = [
-  { name: "Level 1", theme: "summer" },
-  { name: "Level 2", theme: "winter" },
+  { name: "Level 1", theme: "summer", split: false },
+  { name: "Level 2", theme: "winter", split: false },
+  { name: "Level 3", theme: "spring", split: true },
 ];
 
 export interface Level {
@@ -175,6 +183,7 @@ export interface FrameState {
   readonly time: number; // seconds on a clock that never stops, for animation
   readonly shade: number; // 0 open .. 1 deep forest
   readonly winter: number; // 0 summer light .. 1 cold winter light and sky
+  readonly spring: number; // 0 .. 1 Japanese spring light and sky
   readonly camera: Camera;
   /**
    * One per mesh, in this order: world, shadow, bike, crank, rear and front
@@ -186,7 +195,10 @@ export interface FrameState {
   readonly poses: readonly Pose[];
 }
 
-/** In winter: powder snow, packed snow, loose snow and ice chips. */
+/**
+ * In winter: powder snow, packed snow, loose snow and ice chips. In spring the
+ * dirt dust is cherry petals.
+ */
 export const DUSTS = ["gravel", "dirt", "water", "mud"] as const;
 export const DUST_COUNT = 100; // per kind of dust
 export const RUNNER_COUNT = 80;

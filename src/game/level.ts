@@ -108,6 +108,8 @@ export function createLevel(
 ): Level {
   const theme = LEVELS[number - 1]?.theme ?? "summer";
   const winter = theme === "winter";
+  // Every fork sends a track off on each side of the gravel.
+  const split = LEVELS[number - 1]?.split ?? false;
   // Level 1 keeps its classic, even rhythm; later levels vary theirs.
   const varied = number > 1;
   seed += (number - 1) * 100_003;
@@ -193,10 +195,12 @@ export function createLevel(
     bend: number,
     period: number,
     radius: number,
-  ): void {
+    ease = Math.abs(offset) > 12 ? 0.42 : 0.36, // share of the fork at each end
+    locked?: number, // the phase of the bends, kept as it is
+  ): number {
     const length = fork.to - fork.from;
-    const phase = random() * 2 * Math.PI;
-    const ease = Math.abs(offset) > 12 ? 0.42 : 0.36;
+    const phase = locked ?? random() * 2 * Math.PI;
+    let used = phase;
     const first = indexOf(fork.from), last = indexOf(fork.to);
     const shape = new Float64Array(last - first + 1);
     // Shifts the bends away from the sharpest part of the swing before
@@ -204,12 +208,13 @@ export function createLevel(
     let scale = 1;
     search: for (let tenths = 10; tenths >= 0; tenths--) {
       scale = tenths / 10;
-      for (let shift = 0; shift < 8; shift++) {
+      for (let shift = 0; shift < (locked === undefined ? 8 : 1); shift++) {
+        used = phase + shift * Math.PI / 4;
         for (let i = first; i <= last; i++) {
           const t = clamp((pOf(i) - fork.from) / length, 0, 1);
           const away = smooth(Math.min(1, Math.min(t, 1 - t) / ease));
           const wave = Math.sin(
-            phase + shift * Math.PI / 4 +
+            used +
               (pOf(i) - fork.from) * 2 * Math.PI / period,
           );
           shape[i - first] = offset * away + bend * scale * wave * away * away;
@@ -218,11 +223,34 @@ export function createLevel(
       }
     }
     for (let i = first; i <= last; i++) out[i] = out[i]! + shape[i - first]!;
+    return used;
   }
 
   const gravelXs = base.slice();
   const tracks: BuiltRoad[] = [];
   forks.forEach((fork, index) => {
+    if (split) {
+      // The gravel meanders down the middle, wide and tight, and a track
+      // swings out on each side, bending in step with it but more gently:
+      // shorter and smoother than the gravel, and never too close to it.
+      const period = between(100, 115);
+      const phase = swing(gravelXs, fork, 0, between(13, 15), period, 20, 0.42);
+      for (const s of [-1, 1]) {
+        const xs = base.slice();
+        swing(
+          xs,
+          fork,
+          s * between(25, 28),
+          7,
+          period,
+          TRACK_RADIUS,
+          0.42,
+          phase,
+        );
+        tracks.push(buildRoad("track", fork.from, fork.to, s, xs));
+      }
+      return;
+    }
     const side = random() < 0.5 ? -1 : 1; // where the gravel swings out
     swing(
       gravelXs,
@@ -363,6 +391,11 @@ export function createLevel(
   const props: Prop[] = [];
   const forestAt = (p: number) => clamp((p / LENGTH - 0.12) / 0.2, 0, 1);
 
+  // Inside a split fork the forest walls of both tracks come close to the
+  // gravel.
+  const splitAt = (p: number) =>
+    split && tracks.some((t) => p > t.from && p < t.to);
+
   /** Plants something unless it would stand too close to a road. */
   function plant(x: number, p: number, kind: Prop["kind"], size: number): void {
     const tree = kind === "tree";
@@ -376,7 +409,7 @@ export function createLevel(
     for (const road of roads) {
       if (!isActive(road, p)) continue;
       const gap = road.kind === "gravel"
-        ? tree ? 7.5 : 2
+        ? tree ? splitAt(p) ? 4.8 : 7.5 : 2
         : tree
         ? 1.4 + size * 0.12
         : 0.6 + size * 0.5;
@@ -401,6 +434,10 @@ export function createLevel(
     const side = random() < 0.5 ? -1 : 1;
     const x = beside(gravel, p, side * (GRAVEL_HALF_WIDTH + 6.5 + size));
     if (roads.some((r) => isActive(r, p) && outside(r, x, p) < size + 1.5)) {
+      continue;
+    }
+    // Between split roads, the forest walls need all the room.
+    if (split && tracks.some((t) => p > t.from - 10 && p < t.to + 10)) {
       continue;
     }
     landmarks.push({
@@ -629,12 +666,22 @@ export function createLevel(
       // Some change their minds halfway and turn back.
       const turns = wild() < 0.35;
       const deepest = wildBetween(-0.3, 0.9);
+      // In a split fork the end toward the gravel stays off its rideable
+      // strip.
+      let near = reach, far = reach;
+      if (split) {
+        const toward = Math.sign(gravel.xAt(p) - track.xAt(p));
+        const room = outside(gravel, track.xAt(p), p) - gravel.verge - 2;
+        if (room < 3) continue;
+        if (toward === side) near = Math.min(reach, room);
+        else far = Math.min(reach, room);
+      }
       if (features.animals) {
         runners.push({
           kind,
           p,
-          from: beside(track, p, -side * reach),
-          to: beside(track, p, side * (turns ? deepest : reach)),
+          from: beside(track, p, -side * far),
+          to: beside(track, p, side * (turns ? deepest : near)),
           back: turns,
           circle: 0,
           height: kind === "owl" ? 1.3 : 0,
@@ -652,7 +699,11 @@ export function createLevel(
   // road as the rider comes; they never cross it.
   // Fans wait on the side of the gravel away from any track, so that they are
   // never by a single track.
+  // In a split fork there is a track on both sides.
   const fanSide = (p: number, side: number) => {
+    if (split && tracks.some((t) => p > t.from - 20 && p < t.to + 20)) {
+      return 0;
+    }
     for (const s of [side, -side]) {
       const from = beside(gravel, p, -s * (GRAVEL_HALF_WIDTH + 8));
       if (nearestRoad(from, p).kind === "gravel") return s;

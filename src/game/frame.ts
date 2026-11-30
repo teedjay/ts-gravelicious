@@ -618,6 +618,7 @@ export function createFramer(
     time: 0,
     shade: 0,
     winter: winter ? 1 : 0,
+    spring: level.theme === "spring" ? 1 : 0,
     camera,
     poses: [
       world,

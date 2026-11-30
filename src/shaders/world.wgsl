@@ -5,6 +5,7 @@ struct Uniforms {
   right: vec4f, // xyz: screen right, scaled by the half width of the view; w: winter 0..1
   up: vec4f, // xyz: screen up, scaled by the half height of the view; w: warning glow 0..1
   forward: vec4f, // xyz: view direction, w: time in seconds
+  extra: vec4f, // x: spring 0..1, yzw: unused
 }
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -14,11 +15,15 @@ const ZENITH = vec3f(0.1, 0.5, 0.96);
 // Winter: a pale, hazy horizon under a cold, washed-out blue.
 const WINTER_HORIZON = vec3f(0.88, 0.93, 1.0);
 const WINTER_ZENITH = vec3f(0.36, 0.58, 0.86);
+// Spring: a creamy pink horizon under a soft, pale blue.
+const SPRING_HORIZON = vec3f(1.0, 0.87, 0.85);
+const SPRING_ZENITH = vec3f(0.5, 0.72, 0.94);
 
 const WARNING = vec3f(1.0, 0.1, 0.05);
 
 fn winter() -> f32 { return u.right.w; }
-fn horizon() -> vec3f { return mix(HORIZON, WINTER_HORIZON, winter()); }
+fn spring() -> f32 { return u.extra.x; }
+fn horizon() -> vec3f { return mix(mix(HORIZON, WINTER_HORIZON, winter()), SPRING_HORIZON, spring()); }
 
 struct Varyings {
   @builtin(position) position: vec4f,
@@ -100,8 +105,10 @@ fn fragmentMain(in: Varyings) -> @location(0) vec4f {
   let forest = mix(vec3f(1.0), mix(vec3f(0.46, 0.58, 0.62), vec3f(1.15, 1.08, 0.8), fleck), shade);
 
   let fog = 1.0 - exp(-distance * (0.0022 + 0.006 * shade));
-  let deep = mix(vec3f(0.2, 0.42, 0.42), vec3f(0.6, 0.7, 0.8), winter());
-  let fogColor = mix(horizon(), deep, shade * 0.8);
+  let deep = mix(mix(vec3f(0.2, 0.42, 0.42), vec3f(0.6, 0.7, 0.8), winter()), vec3f(0.42, 0.55, 0.46), spring());
+  // Spring haze: the pink horizon with a touch of young green.
+  let haze = mix(horizon(), vec3f(0.84, 0.9, 0.78), 0.3 * spring());
+  let fogColor = mix(haze, deep, shade * 0.8);
   // A part in danger flashes a hot warning red that ignores the shade.
   let color = mix(in.color * (band + patches) * forest, WARNING, u.up.w);
   return vec4f(mix(color, fogColor, fog), 1.0);
@@ -132,7 +139,8 @@ fn ridge(azimuth: f32, scale: f32, seed: f32) -> f32 {
 @fragment
 fn skyFragment(in: Sky) -> @location(0) vec4f {
   let ray = normalize(in.ray);
-  var color = mix(horizon(), mix(ZENITH, WINTER_ZENITH, winter()), smoothstep(0.0, 0.55, ray.y));
+  let zenith = mix(mix(ZENITH, WINTER_ZENITH, winter()), SPRING_ZENITH, spring());
+  var color = mix(horizon(), zenith, smoothstep(0.0, 0.55, ray.y));
 
   // Sun with a flat glow
   let sun = dot(ray, normalize(vec3f(0.4, 0.42, -0.85)));
@@ -150,7 +158,20 @@ fn skyFragment(in: Sky) -> @location(0) vec4f {
 
   // Two layers of blue mountains; the far one has snow. The azimuth wraps behind the rider.
   let azimuth = atan2(ray.x, -ray.z);
-  let far = ridge(azimuth, 4.0, 3.0) * 0.13 - 0.03;
+  // Spring: a lone volcano far behind the ridges, concave flanks under a flat top,
+  // lit and shaded halves and a ragged snow cap, all faded into the haze.
+  if (spring() > 0.0) {
+    let d = azimuth - 0.45;
+    let cone = min(0.24 * pow(max(1.0 - abs(d) / 0.9, 0.0), 2.0), 0.2) - 0.03;
+    if (ray.y < cone) {
+      let rock = select(vec3f(0.56, 0.58, 0.8), vec3f(0.66, 0.68, 0.88), d > 0.0);
+      let ice = select(vec3f(0.86, 0.88, 1.0), vec3f(1.0, 0.98, 1.0), d > 0.0);
+      let cap = step(0.1 + 0.025 * noise(vec2f(azimuth * 60.0, 4.0)), ray.y);
+      color = mix(color, mix(mix(rock, ice, cap), SPRING_HORIZON, 0.35), spring());
+    }
+  }
+  // In spring the far ridges sink so the volcano stands clear.
+  let far = ridge(azimuth, 4.0, 3.0) * mix(0.13, 0.08, spring()) - 0.03;
   if (ray.y < far) {
     let snow = step(0.075 + 0.03 * noise(vec2f(azimuth * 30.0, 1.0)), ray.y);
     color = mix(vec3f(0.5, 0.68, 0.9), vec3f(0.97, 0.99, 1.0), snow);

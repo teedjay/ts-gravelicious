@@ -96,7 +96,7 @@
   <body>
     <main>
       <h1>Gravelicious status</h1>
-      <p>What each agent is working on, including work done directly in its files. Updated 2026-11-30 18:33 CET.</p>
+      <p>What each agent is working on, including work done directly in its files. Updated 2026-11-30 19:35 CET.</p>
       <div class="table">
         <table>
           <thead>
@@ -114,65 +114,65 @@
               <td>lead-architect</td>
               <td><code>CLAUDE.md</code>, <code>.claude/</code>, <code>.github/</code>, <code>status.html</code>, <code>tools/</code>, <code>src/main.ts</code>, <code>src/contracts.ts</code>, <code>src/index.html</code></td>
               <td><span class="state done">done</span></td>
-              <td>SLOW DOWN warning when off road too fast</td>
-              <td>Cel-shaded dancing letters fade in after 0.15 s, out when slower or back on the road</td>
-              <td>2026-11-30 18:33</td>
+              <td>Music menu: Follow level (default)</td>
+              <td>Follow Level plays each theme's song; a chosen song plays everywhere</td>
+              <td>2026-11-30 19:35</td>
             </tr>
             <tr>
               <td>gameplay-engineer</td>
               <td><code>src/game/</code></td>
               <td><span class="state done">done</span></td>
-              <td>Crash keeps momentum: rider and bike slide longer</td>
-              <td>Short 3 m throw, slide to 11-14 m; bike rests ~1.4 m behind; dust thins</td>
-              <td>2026-11-30 17:51</td>
+              <td>Level 3: forks split to both sides; spring frame light</td>
+              <td>Tracks on both sides, bends in step with the gravel; shortcuts save ~5.3 s per side; L1/L2 hashes unchanged</td>
+              <td>2026-11-30 19:16</td>
             </tr>
             <tr>
               <td>webgpu-engineer</td>
               <td><code>src/gpu/</code></td>
               <td><span class="state done">done</span></td>
-              <td>Pose glow: the jersey flashes before a crash</td>
-              <td>Pose.glow mixes a part toward warning red (up.w)</td>
-              <td>2026-11-30 17:03</td>
+              <td>Level 3: Uniforms.extra, spring uniform</td>
+              <td>UNIFORM_FLOATS 52; uniforms[48] = spring (extra.x); 256-byte stride unchanged</td>
+              <td>2026-11-30 19:04</td>
             </tr>
             <tr>
               <td>shader-artist</td>
               <td><code>src/shaders/</code></td>
               <td><span class="state done">done</span></td>
-              <td>Pose glow: the jersey flashes before a crash</td>
-              <td>Pose.glow mixes a part toward warning red (up.w)</td>
-              <td>2026-11-30 17:03</td>
+              <td>Level 3: spring sky with snow-capped volcano (Uniforms.extra)</td>
+              <td>Pink horizon, pale zenith, pink-green fog, faint Fuji-like cone; summer and winter unchanged (look not yet judged)</td>
+              <td>2026-11-30 19:05</td>
             </tr>
             <tr>
               <td>procedural-graphics-artist</td>
               <td><code>src/art/</code></td>
               <td><span class="state done">done</span></td>
-              <td>Snowier winter gravel road</td>
-              <td>Pale packed snow with light sand; still darker than the verges</td>
-              <td>2026-11-30 16:30</td>
+              <td>Level 3: Japanese spring scenery, festive, animals, petals</td>
+              <td>New spring.ts: sakura, pines, maples, bamboo, torii, pagoda, temple, bridge; yukata festive; macaque, pheasant, moon bear, sika, Shiba; petal dust (not yet seen)</td>
+              <td>2026-11-30 19:15</td>
             </tr>
             <tr>
               <td>sound-designer</td>
               <td><code>src/audio/bus.ts</code>, <code>src/audio/sfx.ts</code></td>
               <td><span class="state done">done</span></td>
-              <td>Crash slide and fall sound</td>
-              <td>playCrash clatter+oof, playThud, startSlide scrape following speed; winter variants</td>
-              <td>2026-11-30 17:17</td>
+              <td>Level 3: spring animal calls, temple bell</td>
+              <td>playCall/playStruck take theme; pheasant, macaque, sika, Shiba calls; playTempleBell (not yet heard)</td>
+              <td>2026-11-30 19:05</td>
             </tr>
             <tr>
               <td>music-composer</td>
               <td><code>src/audio/music.ts</code></td>
               <td><span class="state done">done</span></td>
-              <td>A short chip fanfare at the finish; music only while riding.</td>
-              <td>A C major fanfare with hero lead, chords, orchestra hits and a snare roll; the player now starts silent, fades out on stop and starts from the top.</td>
-              <td>2026-11-29 23:55</td>
+              <td>New Sakura Rush melody with Amiga instruments; reorder songs</td>
+              <td>In-sen hook on new flute and koto voices; order Summer, Black Ice, Sakura, Moose, Fjord</td>
+              <td>2026-11-30 19:35</td>
             </tr>
             <tr>
               <td>qa-engineer</td>
               <td><code>tests/</code></td>
               <td><span class="state done">done</span></td>
-              <td>Crash tests for the longer slide</td>
-              <td>Touchdown, slide, rest and slide speeds checked; 69 of 69 pass</td>
-              <td>2026-11-30 17:52</td>
+              <td>Music test for the new song order</td>
+              <td>Checks the five songs in the new order</td>
+              <td>2026-11-30 19:35</td>
             </tr>
           </tbody>
         </table>
@@ -193,6 +193,9 @@
           </thead>
           <tbody>
 <!--BUILD-->
+<tr><td>2026-11-30 19:35</td><td>74 of 74 passed (run 2026-11-30 19:35)</td><td>11760</td><td>2228</td><td>163.5 KiB (167,421 bytes)</td><td>255% — over target</td></tr>
+<tr><td>2026-11-30 19:20</td><td>74 of 74 passed (run 2026-11-30 19:20)</td><td>11713</td><td>2226</td><td>162.6 KiB (166,533 bytes)</td><td>254% — over target</td></tr>
+<tr><td>2026-11-30 19:20</td><td>74 of 74 passed (run 2026-11-30 19:20)</td><td>11713</td><td>2226</td><td>162.6 KiB (166,533 bytes)</td><td>254% — over target</td></tr>
 <tr><td>2026-11-30 18:33</td><td>69 of 69 passed (run 2026-11-30 18:33)</td><td>10334</td><td>2102</td><td>145.2 KiB (148,684 bytes)</td><td>227% — over target</td></tr>
 <tr><td>2026-11-30 18:27</td><td>69 of 69 passed (run 2026-11-30 17:53)</td><td>10278</td><td>2102</td><td>143.5 KiB (146,937 bytes)</td><td>224% — over target</td></tr>
 <tr><td>2026-11-30 17:53</td><td>69 of 69 passed (run 2026-11-30 17:53)</td><td>10278</td><td>2102</td><td>143.5 KiB (146,937 bytes)</td><td>224% — over target</td></tr>
@@ -200,9 +203,6 @@
 <tr><td>2026-11-30 17:40</td><td>69 of 69 passed (run 2026-11-30 17:40)</td><td>10233</td><td>2070</td><td>143.1 KiB (146,502 bytes)</td><td>224% — over target</td></tr>
 <tr><td>2026-11-30 17:25</td><td>64 of 64 passed (run 2026-11-30 17:25)</td><td>10220</td><td>1822</td><td>143.0 KiB (146,445 bytes)</td><td>223% — over target</td></tr>
 <tr><td>2026-11-30 17:25</td><td>64 of 64 passed (run 2026-11-30 17:25)</td><td>10220</td><td>1822</td><td>143.0 KiB (146,445 bytes)</td><td>223% — over target</td></tr>
-<tr><td>2026-11-30 17:08</td><td>64 of 64 passed (run 2026-11-30 17:03)</td><td>10011</td><td>1822</td><td>140.1 KiB (143,427 bytes)</td><td>219% — over target</td></tr>
-<tr><td>2026-11-30 17:03</td><td>64 of 64 passed (run 2026-11-30 17:03)</td><td>10011</td><td>1822</td><td>140.1 KiB (143,427 bytes)</td><td>219% — over target</td></tr>
-<tr><td>2026-11-30 16:54</td><td>64 of 64 passed (run 2026-11-30 16:54)</td><td>9971</td><td>1822</td><td>139.4 KiB (142,757 bytes)</td><td>218% — over target</td></tr>
 <!--/BUILD-->
           </tbody>
         </table>

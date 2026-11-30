@@ -1,13 +1,18 @@
 // Spectators, flags and fences. People and flags move in the shader.
 import { type Level, MOTION, packMotion, type Prop } from "../contracts.ts";
-import type { Builder, Vec3 } from "./builder.ts";
+import { type Builder, mix, type Vec3 } from "./builder.ts";
 
-/** Field, border and cross of the flags; shirts and fences match the style. */
+/**
+ * Field, border and cross of the flags; shirts and fences match the style.
+ * Dressed for the cold, people wear puffy jackets, scarves and bobble hats; in
+ * yukata, robes with a sash. Yukata also brings carp streamers for flags, hand
+ * fans for pennants, picnic tarps and bamboo fences.
+ */
 export interface Festive {
   readonly flag: readonly [Vec3, Vec3, Vec3];
   readonly shirts: readonly Vec3[];
   readonly fence: Vec3;
-  readonly cold?: boolean; // dressed for winter
+  readonly dress?: "cold" | "yukata";
 }
 
 const SKINS: readonly Vec3[] = [
@@ -30,6 +35,12 @@ const TROUSERS: readonly Vec3[] = [[0.16, 0.24, 0.5], [0.3, 0.28, 0.34]];
 const STEEL: Vec3 = [0.75, 0.78, 0.84];
 const WOOL: Vec3 = [1, 1, 1];
 const HEAD = [0.5, 0, 1, 0.3, 1, 0.7, 0, 1];
+const CARP: readonly Vec3[] = [
+  [0.12, 0.12, 0.16],
+  [0.92, 0.2, 0.16],
+  [0.2, 0.4, 0.9],
+];
+const TARP: Vec3 = [0.2, 0.45, 0.9];
 
 const pick = <T>(list: readonly T[], t: number): T =>
   list[Math.floor((t % 1) * list.length)]!;
@@ -61,18 +72,23 @@ export function drawPerson(
   const trousers = pick(TROUSERS, look * 13);
   const body = cheering ? packMotion(MOTION.hop, 1, look) : 0;
   b.move(body);
-  for (const side of [-1, 1]) {
+  const cold = style.dress === "cold";
+  const robe = style.dress === "yukata";
+  for (const side of robe ? [] : [-1, 1]) {
     const x = side * 0.06 * h;
     b.beam(place(x, 0, 0), place(x, 0.46 * h, 0), 0.1 * h, trousers);
   }
-  const cold = style.cold === true;
   // In winter: a puffy jacket, a scarf, and a bobble hat.
   b.beam(
-    place(0, 0.44 * h, 0),
+    place(0, (robe ? 0.02 : 0.44) * h, 0),
     place(0, 0.8 * h, 0),
-    (cold ? 0.29 : 0.22) * h,
+    (cold ? 0.29 : robe ? 0.24 : 0.22) * h,
     shirt,
   );
+  if (robe) { // the sash
+    const sash = pick(style.shirts, look * 5.1 + 0.5);
+    b.beam(place(0, 0.5 * h, 0), place(0, 0.58 * h, 0), 0.25 * h, sash);
+  }
   b.lathe(place(0, 0.81 * h, 0), HEAD, 0.09 * h, 0.2 * h, 6, skin);
   const hat = cold
     ? pick(style.shirts, look * 5.1 + 0.5)
@@ -94,9 +110,36 @@ export function drawPerson(
     b.move(packMotion(MOTION.cheer, 0.1, look));
     const hand = place(side * 0.24 * h, 1.16 * h, 0.05);
     b.beam(place(side * 0.22 * h, 0.93 * h, 0.04), hand, 0.07 * h, hands);
-    if (side > 0 && look * 11 % 1 < 0.4) pennant(b, hand, look, style);
+    if (side < 0 || look * 11 % 1 >= 0.4) continue;
+    if (robe) uchiwa(b, hand, place, look, style);
+    else pennant(b, hand, look, style);
   }
   b.move(0);
+}
+
+/** A round hand fan, facing the way the person faces. */
+function uchiwa(
+  b: Builder,
+  hand: Vec3,
+  place: Place,
+  look: number,
+  style: Festive,
+): void {
+  const o = place(0, 0, 0), r = place(1, 0, 0);
+  const center: Vec3 = [hand[0], hand[1] + 0.4, hand[2]];
+  b.beam(hand, center, 0.03, style.fence);
+  const rim: Vec3[] = [];
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * 2 * Math.PI, c = Math.cos(a) * 0.17;
+    rim.push([
+      center[0] + (r[0] - o[0]) * c,
+      center[1] + Math.sin(a) * 0.17,
+      center[2] + (r[2] - o[2]) * c,
+    ]);
+  }
+  const color = pick(style.shirts, look * 3.3);
+  b.face(rim, color);
+  b.face(rim.toReversed(), mix(color, WOOL, 0.5));
 }
 
 /** A small hand flag. */
@@ -180,6 +223,13 @@ export function drawFamily(
   const place = placeOf(level, prop);
   const beside = (offset: number): Place => (right, up, forward) =>
     place(right + offset, up, forward);
+  if (style.dress === "yukata") { // a picnic tarp, seen from both sides
+    const tarp = [[-2.1, -0.8], [1.5, -0.8], [1.5, 0.9], [-2.1, 0.9]].map(
+      ([x, z]) => place(x!, 0.04, z!),
+    );
+    b.face(tarp, TARP);
+    b.face(tarp.toReversed(), TARP);
+  }
   drawPerson(b, beside(-0.8), size, variant, style, false);
   drawPerson(b, beside(0.1), size * 0.6, variant * 3 % 1, style, true);
   if (variant < 0.6) {
@@ -216,8 +266,22 @@ export function drawFlag(
 ): void {
   const place = placeOf(level, { ...prop, facing: 0 });
   const h = prop.size;
-  b.beam(place(0, -0.3, 0), place(0, h, 0), 0.12, STEEL);
+  const carp = style.dress === "yukata";
+  b.beam(place(0, -0.3, 0), place(0, h, 0), 0.12, carp ? style.fence : STEEL);
   b.lathe(place(0, h, 0), HEAD, 0.13, 0.22, 6, [1, 0.8, 0.2]);
+  if (carp) {
+    CARP.forEach((color, i) =>
+      streamer(
+        b,
+        place(0.06, h - 0.3 - i * h * 0.22, 0),
+        h * (0.36 - 0.06 * i),
+        color,
+        prop.variant + i * 0.3,
+      )
+    );
+    b.move(0);
+    return;
+  }
   cloth(
     b,
     place(0.06, h - 0.1, 0),
@@ -245,4 +309,60 @@ export function drawFence(
   for (const up of [0.45, 0.9]) {
     b.beam(point(0, up), point(1, up), 0.09, style.fence);
   }
+  if (style.dress === "yukata") { // a bamboo lattice
+    for (const t of [0.25, 0.5, 0.75]) {
+      b.beam(point(t, -0.1), point(t, 1.15), 0.06, style.fence);
+    }
+  }
+}
+
+/** A carp streamer: a tube that tapers along +x and flaps in the wind. */
+function streamer(
+  b: Builder,
+  [x, y, z]: Vec3,
+  length: number,
+  color: Vec3,
+  phase: number,
+): void {
+  const r = length * 0.16;
+  const stations = [0, 0.35, 0.7, 1];
+  const radii = [1, 1, 0.75, 0.4];
+  const flap = (u: number) => b.move(packMotion(MOTION.flap, 0.45 * u, phase));
+  for (let k = 0; k < 3; k++) {
+    for (let i = 0; i < 4; i++) {
+      const a = (i + 0.5) * Math.PI / 2, c = a + Math.PI / 2;
+      const m = a + Math.PI / 4;
+      const normal: Vec3 = [0, Math.cos(m), Math.sin(m)];
+      const shade = (k + i) % 2 ? color : mix(color, WOOL, 0.3); // scales
+      const corner = (s: number, angle: number) => {
+        const u = stations[s]!, radius = r * radii[s]!;
+        flap(u);
+        return b.vertex(
+          [
+            x + u * length,
+            y - r + Math.cos(angle) * radius,
+            z + Math.sin(angle) * radius,
+          ],
+          normal,
+          shade,
+        );
+      };
+      const p = corner(k, a), q = corner(k, c);
+      const s = corner(k + 1, c), t = corner(k + 1, a);
+      b.triangle(p, q, s);
+      b.triangle(p, s, t);
+    }
+  }
+  // Eyes, and the tail fin.
+  flap(0.1);
+  const eye = x + length * 0.1, low = y - r * 0.6;
+  b.beam([eye, low, z - r * 1.02], [eye, low, z + r * 1.02], r * 0.35, WOOL);
+  flap(1);
+  const fin: Vec3[] = [
+    [x + length, y - r, z],
+    [x + length * 1.15, y - r * 1.8, z],
+    [x + length * 1.15, y - r * 0.2, z],
+  ];
+  b.face(fin, color);
+  b.face(fin.toReversed(), color);
 }

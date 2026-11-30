@@ -1,4 +1,4 @@
-import type { AudioBus } from "../contracts.ts";
+import type { AudioBus, Theme } from "../contracts.ts";
 
 const DURATION = 0.3;
 
@@ -198,6 +198,7 @@ function voice(
 /** A creature hit by the bike; `size` is 0..1 where it matters (dogs). */
 export function playStruck(
   bus: AudioBus,
+  theme: Theme,
   kind: Creature,
   pan: number,
   size = 0.5,
@@ -205,6 +206,7 @@ export function playStruck(
   const { context } = bus;
   const now = context.currentTime;
   const out = place(bus, pan, 1.8); // up front, as loud as hitting a rock
+  if (theme === "spring" && springStruck(context, out, now, kind, size)) return;
   if (kind === "rabbit") {
     // Two short, high squeaks.
     for (const at of [0, 0.11]) {
@@ -278,6 +280,7 @@ export function playStruck(
 /** A creature calling as it comes out, before anything has happened. */
 export function playCall(
   bus: AudioBus,
+  theme: Theme,
   kind: Creature,
   pan: number,
   gain: number,
@@ -286,6 +289,7 @@ export function playCall(
   const { context } = bus;
   const now = context.currentTime;
   const out = place(bus, pan, gain);
+  if (theme === "spring" && springCall(context, out, now, kind, size)) return;
   if (kind === "owl") {
     // Hoo, hoo-hoo: soft, low and breathy.
     for (const [at, length] of [[0, 0.35], [0.5, 0.18], [0.72, 0.4]] as const) {
@@ -340,6 +344,205 @@ export function playCall(
       1200,
       2600,
     ]);
+  }
+}
+
+// Spring in Japan: the roles are played by a macaque (rabbit), a green
+// pheasant (owl), a moon bear (bear), a sika deer (moose) and a Shiba Inu
+// (dog). The moon bear and the fans sound as in summer.
+
+/** Noise chopped by a fast flutter: wings beating. */
+function whirr(
+  context: BaseAudioContext,
+  out: AudioNode,
+  start: number,
+  seconds: number,
+  rate: number,
+  peak: number,
+): void {
+  const chop = new GainNode(context, { gain: 0.5 });
+  const flutter = new OscillatorNode(context, {
+    type: "square",
+    frequency: rate,
+  });
+  const depth = new GainNode(context, { gain: 0.5 });
+  flutter.connect(depth).connect(chop.gain);
+  flutter.start(start);
+  flutter.stop(start + seconds + 0.05);
+  hiss(context, start, seconds, "bandpass", 450, 0.9).connect(chop).connect(
+    envelope(context, out, start, 0.03, seconds * 0.5, seconds * 0.5, peak),
+  );
+}
+
+/** A macaque's "kya": a short, bright, rising and falling syllable. */
+function kya(
+  context: BaseAudioContext,
+  out: AudioNode,
+  start: number,
+  hz: number,
+  seconds = 0.09,
+): void {
+  voice(context, out, start, seconds, [
+    [0, hz * 0.75],
+    [seconds * 0.4, hz * 1.15],
+    [seconds, hz * 0.85],
+  ], [1700, 3300]);
+}
+
+/** A spring call; false if the kind sounds as in summer. */
+function springCall(
+  context: BaseAudioContext,
+  out: AudioNode,
+  now: number,
+  kind: Creature,
+  size: number,
+): boolean {
+  if (kind === "owl") {
+    // Green pheasant: a sharp "ko-kyo!" crow, then a whirr of wings.
+    voice(context, out, now, 0.11, [[0, 900], [0.11, 1000]], [1300, 2700]);
+    voice(
+      context,
+      out,
+      now + 0.16,
+      0.2,
+      [[0, 1150], [0.06, 1500], [
+        0.2,
+        1250,
+      ]],
+      [1600, 3000],
+      0.03,
+    );
+    whirr(context, out, now + 0.45, 0.45, 19, 0.6);
+  } else if (kind === "rabbit") {
+    // Macaque: the soft landing of each hop, and now and then a chatter.
+    const thump = oscillator(context, "sine", now, 0.08, [[0, 140], [
+      0.08,
+      60,
+    ]]);
+    thump.connect(envelope(context, out, now, 0.003, 0.01, 0.07, 0.4));
+    if (Math.random() < 0.3) {
+      for (const at of [0.05, 0.17, 0.29]) {
+        kya(context, out, now + at, 1000 + Math.random() * 250);
+      }
+    }
+  } else if (kind === "moose") {
+    // Sika deer: a long, high, plaintive whistle, "fee-yoo".
+    const whistle = oscillator(context, "triangle", now, 1.1, [
+      [0, 1300],
+      [0.3, 2300],
+      [1.1, 1050],
+    ]);
+    const shake = new OscillatorNode(context, { frequency: 6 });
+    const depth = new GainNode(context, { gain: 30 });
+    shake.connect(depth).connect(whistle.frequency);
+    shake.start(now);
+    shake.stop(now + 1.15);
+    whistle.connect(envelope(context, out, now, 0.12, 0.45, 0.5, 0.35));
+    hiss(context, now, 1.1, "bandpass", 2000, 3)
+      .connect(envelope(context, out, now, 0.12, 0.45, 0.5, 0.12));
+  } else if (kind === "dog") {
+    // Shiba Inu: a quick, high yip; lower when big.
+    const base = 1000 - 350 * size;
+    const yip = oscillator(context, "triangle", now, 0.1, [
+      [0, base],
+      [0.025, base * 1.4],
+      [0.1, base * 0.9],
+    ]);
+    yip.connect(envelope(context, out, now, 0.004, 0.025, 0.07, 0.6));
+    voice(context, out, now, 0.08, [[0, base * 0.6], [0.08, base * 0.5]], [
+      base * 1.6,
+      base * 3,
+    ]);
+  } else return false;
+  return true;
+}
+
+/** A spring creature hit by the bike; false if it sounds as in summer. */
+function springStruck(
+  context: BaseAudioContext,
+  out: AudioNode,
+  now: number,
+  kind: Creature,
+  size: number,
+): boolean {
+  if (kind === "rabbit") {
+    // Macaque: a shrieking "kyaaa!", then angry chatter.
+    voice(context, out, now, 0.45, [[0, 900], [0.1, 1500], [0.45, 950]], [
+      1800,
+      3500,
+    ], 0.05);
+    for (const at of [0.5, 0.6, 0.7, 0.8]) kya(context, out, now + at, 1200);
+  } else if (kind === "owl") {
+    // Green pheasant: harsh "kek-kek-kek" and a loud burst of wings.
+    for (const at of [0, 0.12, 0.24]) {
+      voice(context, out, now + at, 0.08, [[0, 1400], [0.08, 1100]], [
+        2000,
+        3400,
+      ], 0.06);
+    }
+    whirr(context, out, now + 0.1, 0.7, 23, 0.9);
+  } else if (kind === "moose") {
+    // Sika deer: a sharp alarm squeal, falling away.
+    const squeal = oscillator(context, "sawtooth", now, 0.4, [
+      [0, 2600],
+      [0.05, 3000],
+      [0.4, 1400],
+    ]);
+    const thin = new BiquadFilterNode(context, {
+      type: "bandpass",
+      frequency: 2400,
+      Q: 3,
+    });
+    squeal.connect(thin).connect(
+      envelope(context, out, now, 0.01, 0.12, 0.27, 0.5),
+    );
+  } else if (kind === "dog") {
+    // Shiba Inu: the famous scream, a high, wailing "aaaah".
+    const base = 750 - 200 * size;
+    voice(
+      context,
+      out,
+      now,
+      0.8,
+      [
+        [0, base],
+        [0.15, base * 1.4],
+        [0.8, base * 0.8],
+      ],
+      [base * 1.5, base * 3.2],
+      0.04,
+    );
+  } else return false;
+  return true;
+}
+
+/**
+ * A bonshō, the great temple bell: a soft wooden strike, then a deep,
+ * wavering hum that fades over about eight seconds.
+ */
+export function playTempleBell(bus: AudioBus): void {
+  const { context } = bus;
+  const now = context.currentTime;
+  const out = place(bus, 0, 0.6);
+  hiss(context, now, 0.12, "lowpass", 350, 1)
+    .connect(envelope(context, out, now, 0.003, 0.02, 0.1, 0.8));
+  // Inharmonic partials; close pairs beat against each other to waver.
+  for (
+    const [hz, peak, seconds] of [
+      [73, 0.5, 8],
+      [74.2, 0.4, 8],
+      [146, 0.3, 6],
+      [189, 0.22, 5],
+      [191, 0.18, 5],
+      [281, 0.12, 3.5],
+      [412, 0.08, 2.5],
+      [597, 0.05, 1.5],
+    ] as const
+  ) {
+    const partial = oscillator(context, "sine", now, seconds, [[0, hz]]);
+    partial.connect(
+      envelope(context, out, now, 0.004, 0.05, seconds - 0.06, peak),
+    );
   }
 }
 

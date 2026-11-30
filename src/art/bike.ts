@@ -138,7 +138,7 @@ export function createDust(style: number): Mesh[] {
     return b.build();
   };
   const scenery = SCENERY[style]!;
-  if (scenery.winter) {
+  if (scenery.theme === "winter") {
     // Powder snow, packed snow, loose snow and ice chips.
     return [
       puff([0.92, 0.94, 1], 0.4),
@@ -149,10 +149,32 @@ export function createDust(style: number): Mesh[] {
   }
   return [
     puff(scenery.gravel, 0.45),
-    puff(scenery.dirt, 0.45),
+    scenery.theme === "spring" ? petals() : puff(scenery.dirt, 0.45),
     puff(WATER, 0.3),
     puff(MUD, 0.05),
   ];
+}
+
+const PINK: Vec3 = [1, 0.62, 0.78];
+
+/** Cherry petals drifting in a unit-sized cloud, pink on both sides. */
+function petals(): Mesh {
+  const b = createBuilder();
+  for (let i = 0; i < 6; i++) {
+    const a = i * 2.4, r = 0.3 + 0.05 * (i % 3), y = (i % 3 - 1) * 0.2;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const tilt = i % 2 ? 0.08 : -0.08;
+    const color = mix(PINK, WHITE, (i % 3) * 0.25);
+    const petal: Vec3[] = [
+      [x + 0.14, y + tilt, z],
+      [x, y, z - 0.09],
+      [x - 0.14, y - tilt, z],
+      [x, y, z + 0.09],
+    ];
+    b.face(petal, color);
+    b.face(petal.toReversed(), mix(color, PINK, 0.5));
+  }
+  return b.build();
 }
 
 /** A line of wind along z, bright enough to stay white in every light band. */

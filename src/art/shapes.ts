@@ -47,21 +47,21 @@ export function siteOf(b: Builder, level: Level, prop: Prop): Site {
 export const random = ({ variant }: Site, key: number): number =>
   variant * (key * 41.7 + 13.3) % 1;
 
-const pick = (site: Site, colors: Colors, key: number): Vec3 =>
+export const pick = (site: Site, colors: Colors, key: number): Vec3 =>
   colors[Math.floor(random(site, key) * colors.length)]!;
 
-const raise = (p: Vec3, y: number): Vec3 => [p[0], p[1] + y, p[2]];
+export const raise = (p: Vec3, y: number): Vec3 => [p[0], p[1] + y, p[2]];
 
 // Profiles of [radius, height], see Builder.lathe.
-const BALL = [0, -1, 0.8, -0.6, 1, 0.05, 0.72, 0.7, 0, 1];
-const BAND = [1, 0, 1, 1];
+export const BALL = [0, -1, 0.8, -0.6, 1, 0.05, 0.72, 0.7, 0, 1];
+export const BAND = [1, 0, 1, 1];
 const POST = [1, 0, 1, 1, 0, 1.1];
-const DOT = [0, -1, 1, 0, 0, 1];
-const TRUNK = [1, 0, 0.5, 1];
+export const DOT = [0, -1, 1, 0, 0, 1];
+export const TRUNK = [1, 0, 0.5, 1];
 const CAP = [0, 0, 1, 0, 0.75, 0.6, 0, 1];
-const DOME = [1, 0, 0.9, 0.5, 0.5, 0.9, 0, 1];
-const STONE = [1, 0, 0.9, 0.6, 0.5, 0.95, 0, 1];
-const LUMP = [1, 0, 0.8, 0.65, 0, 1];
+export const DOME = [1, 0, 0.9, 0.5, 0.5, 0.9, 0, 1];
+export const STONE = [1, 0, 0.9, 0.6, 0.5, 0.95, 0, 1];
+export const LUMP = [1, 0, 0.8, 0.65, 0, 1];
 const SLAB = [0.9, 0, 1, 0.5, 0.85, 0.9, 0, 1];
 const CRYSTAL = [0.7, 0, 1, 0.65, 0, 1];
 const FLAME = [0, 0, 1, 0.16, 0.78, 0.6, 0, 1];
@@ -71,25 +71,38 @@ const SWIRL = [
   ...[0.4, 0.56, 0.5, 0.63, 0.4, 0.75, 0, 1],
 ];
 
-const WHITE: Vec3 = [1, 0.98, 0.94];
-const BLACK: Vec3 = [0.13, 0.12, 0.16];
-const WOOD: Vec3 = [0.55, 0.34, 0.18];
+export const WHITE: Vec3 = [1, 0.98, 0.94];
+export const BLACK: Vec3 = [0.13, 0.12, 0.16];
+export const WOOD: Vec3 = [0.55, 0.34, 0.18];
 const CUT: Vec3 = [0.95, 0.74, 0.42];
-const WATER: Vec3 = [0.2, 0.68, 0.95];
+export const WATER: Vec3 = [0.2, 0.68, 0.95];
 
 // Helpers
 
-/** A thin pyramid in any direction, such as a leaf or blade. */
-function spike(b: Builder, from: Vec3, to: Vec3, w: number, color: Vec3): void {
+/**
+ * A thin pyramid in any direction, such as a leaf or blade; `hang` turns it
+ * inside out for one that points down.
+ */
+export function spike(
+  b: Builder,
+  from: Vec3,
+  to: Vec3,
+  w: number,
+  color: Vec3,
+  hang = false,
+): void {
   const rim = [0, 1, 2].map((i): Vec3 => {
     const a = i * 2 * Math.PI / 3;
     return [from[0] + Math.cos(a) * w, from[1], from[2] - Math.sin(a) * w];
   });
-  for (let i = 0; i < 3; i++) b.face([rim[i]!, rim[(i + 1) % 3]!, to], color);
+  for (let i = 0; i < 3; i++) {
+    const side = [rim[i]!, rim[(i + 1) % 3]!, to];
+    b.face(hang ? side.reverse() : side, color);
+  }
 }
 
 /** Box from low to high in the site's local axes. */
-function box(
+export function box(
   { b, at }: Site,
   [x, y, z]: Vec3,
   [X, Y, Z]: Vec3,
@@ -161,7 +174,12 @@ function mushroom(
   dots(site, top, r * 0.95, h * 0.5, 7, r * 0.13, WHITE);
 }
 
-function puddle({ b, on }: Site, z: number, r: number, color: Vec3): void {
+export function puddle(
+  { b, on }: Site,
+  z: number,
+  r: number,
+  color: Vec3,
+): void {
   const rim = (i: number) => {
     const a = i / 10 * 2 * Math.PI;
     return on(Math.cos(a) * r, 0.1, z - Math.sin(a) * r);
@@ -173,11 +191,15 @@ function puddle({ b, on }: Site, z: number, r: number, color: Vec3): void {
 
 // Trees: `size` tall, foliage radius 0.16 to 0.22 of that.
 
-function trunk({ b, size, center }: Site, height: number, color: Vec3): void {
+export function trunk(
+  { b, size, center }: Site,
+  height: number,
+  color: Vec3,
+): void {
   b.lathe(raise(center, -0.5), CONE, size * 0.035, size * height, 4, color);
 }
 
-const tint = (site: Site, colors: Colors): Vec3 =>
+export const tint = (site: Site, colors: Colors): Vec3 =>
   mix(pick(site, colors, 1), WHITE, random(site, 2) * 0.12);
 
 /** Tiers of cones: spruce, or larch when narrow. */
@@ -532,7 +554,7 @@ export const sign = (board: Vec3, letters: Vec3): Shape => (site) => {
   boulderAt(site, 0.25, 0.3);
 };
 
-function boulderAt({ b, on }: Site, z: number, r: number): void {
+export function boulderAt({ b, on }: Site, z: number, r: number): void {
   b.lathe(on(0, -0.3, z), STONE, r, r + 0.3, 6, [0.5, 0.52, 0.6], WHITE, true);
 }
 

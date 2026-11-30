@@ -105,6 +105,7 @@ with a new seed. Start Game always begins at level 1.
 | ----- | ------ | ------------------------------------------------------------------ |
 | 1     | Summer | Keys 1-3 pick summer, autumn or candy colors; water and mud        |
 | 2     | Winter | Snow-laden trees, igloos, winter animals and clothes; snow and ice |
+| 3     | Spring | Japanese spring: sakura, temples, torii; forks split both ways     |
 
 In winter the tires grip less, and less still near top speed and with the
 BlueCow: hard turns at speed drift wide, and the rear wheel throws a spray of
@@ -115,6 +116,18 @@ bike a quick 360°. Loose snow takes the place of mud: it drags like mud and
 spills the BlueCow, and splashes onto the screen like water. A little snow falls
 on the single tracks. Animals have winter kinds: a reindeer for the moose, a
 snowy owl, a polar bear, a mountain hare, and huskies for the dogs.
+
+Level 3 is a Japanese spring in the forest. At every fork the gravel splits
+three ways: one single track leaves on each side, and the gravel runs on in the
+middle with only a gentle meander, so either shortcut is clearly faster. Cherry
+trees, weeping cherries, pines, maples, cedars and bamboo line the valley, with
+torii gates, stone lanterns, pagodas, temples, a red bridge over a pond and
+families picnicking under the blossom. The dirt dust is cherry petals, petals
+fall on the single tracks and float on the water. Hazards are water and mud.
+Animals have spring kinds: a sika deer for the moose, a green pheasant for the
+owl, a moon bear, Japanese macaques for the hares, and Shiba Inus for the dogs.
+The sky is soft pink with a snow-capped volcano on the horizon. The Music menu
+has a fifth song, Sakura Rush; the chosen song plays on every level.
 
 ## Look
 

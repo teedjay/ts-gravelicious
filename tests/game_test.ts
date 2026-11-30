@@ -1920,3 +1920,115 @@ Deno.test("the autopilot on a clean line never crashes on any level", () => {
   }
   assert(failures.length === 0, failures.join("\n"));
 });
+
+const LAYOUT_SEEDS = [1, 2, 3, 7, 42];
+
+Deno.test("roads lie across the valley in slot order", () => {
+  for (const number of LEVEL_NUMBERS) {
+    for (const seed of LAYOUT_SEEDS) {
+      const level = cachedLevel(seed, ALL_FEATURES, number);
+      for (let p = 0; p < level.length; p += 5) {
+        const open = level.roads
+          .filter((r) => r.from < p && r.to > p)
+          .sort((a, b) => a.slot - b.slot);
+        for (let i = 1; i < open.length; i++) {
+          const left = open[i - 1]!, right = open[i]!;
+          assert(
+            left.slot < right.slot && left.xAt(p) <= right.xAt(p) + 0.01,
+            `Level ${number} seed ${seed} at ${p}: slot ${left.slot} at ` +
+              `${left.xAt(p)}, slot ${right.slot} at ${right.xAt(p)}`,
+          );
+        }
+      }
+    }
+  }
+});
+
+Deno.test("a split fork sends one track off on each side of the gravel", () => {
+  for (const number of LEVEL_NUMBERS.filter((n) => LEVELS[n - 1]!.split)) {
+    for (const seed of LAYOUT_SEEDS) {
+      const level = cachedLevel(seed, ALL_FEATURES, number);
+      const gravel = level.roads[0]!;
+      const forks = new Map<number, Road[]>();
+      for (const track of level.roads.slice(1)) {
+        const at = Math.round(track.from);
+        forks.set(at, [...(forks.get(at) ?? []), track]);
+      }
+      for (const [at, tracks] of forks) {
+        const where = `Level ${number} seed ${seed} fork at ${at}`;
+        const slots = tracks.map((t) => t.slot).sort((a, b) => a - b);
+        assert(slots.join() === "-1,1", `${where}: slots ${slots}`);
+        const left = tracks.find((t) => t.slot === -1)!;
+        const right = tracks.find((t) => t.slot === 1)!;
+        const from = Math.max(left.from, right.from);
+        const to = Math.min(left.to, right.to);
+        const length = to - from;
+        for (let p = from + length * 0.3; p < to - length * 0.3; p += 2) {
+          const x = gravel.xAt(p);
+          const leftGap = x - gravel.halfWidth -
+            (left.xAt(p) + left.halfWidth);
+          const rightGap = right.xAt(p) - right.halfWidth -
+            (x + gravel.halfWidth);
+          assert(
+            leftGap > 4 && rightGap > 4,
+            `${where}, p ${p}: gaps ${leftGap} and ${rightGap}`,
+          );
+        }
+      }
+    }
+  }
+});
+
+Deno.test("fans stand clear of tracks; in a split level animals never stop on the gravel", () => {
+  for (const number of LEVEL_NUMBERS) {
+    for (const seed of LAYOUT_SEEDS) {
+      const level = cachedLevel(seed, ALL_FEATURES, number);
+      const gravel = level.roads[0]!;
+      const where = `Level ${number} seed ${seed}`;
+      for (const runner of level.runners) {
+        if (runner.kind === "dog") continue;
+        if (runner.kind === "fan") {
+          for (const track of level.roads.slice(1)) {
+            if (track.from > runner.p || track.to < runner.p) continue;
+            const edge = Math.abs(runner.from - track.xAt(runner.p)) -
+              track.halfWidth;
+            assert(
+              edge > 6,
+              `${where}: a fan ${edge} m from a track at ${runner.p}`,
+            );
+          }
+          continue;
+        }
+        // Only a split fork has a track beyond the gravel to cross toward.
+        if (!LEVELS[number - 1]!.split) continue;
+        for (const x of [runner.from, runner.to]) {
+          const off = Math.abs(x - gravel.xAt(runner.p));
+          assert(
+            off > gravel.halfWidth + gravel.verge,
+            `${where}: a ${runner.kind} stops ${off} m from the gravel ` +
+              `at ${runner.p}`,
+          );
+        }
+      }
+    }
+  }
+});
+
+Deno.test("level 3 is a spring valley of its own, with water and mud", () => {
+  for (const seed of LAYOUT_SEEDS) {
+    const spring = cachedLevel(seed, ALL_FEATURES, 3);
+    assert(spring.number === 3 && spring.theme === "spring");
+    const kinds = new Set(spring.patches.map((p) => p.kind));
+    assert(
+      kinds.has("water") && kinds.has("mud") && kinds.size === 2,
+      `Seed ${seed}: ${[...kinds]}`,
+    );
+    const x = (level: Level) => level.roads[0]!.xAt(1500);
+    for (const other of [1, 2]) {
+      assert(
+        x(spring) !== x(cachedLevel(seed, ALL_FEATURES, other)),
+        `Seed ${seed}: level 3 repeats level ${other}`,
+      );
+    }
+  }
+});

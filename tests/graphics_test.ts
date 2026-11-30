@@ -104,6 +104,16 @@ Deno.test("meshes are finite, and the terrain faces up", () => {
           THEME_STYLES.winter[0]!,
         )
       ),
+      // Spring: the level 3 valley with its split forks, and the spring animals.
+      createWorld(createLevel(1, undefined, 3), THEME_STYLES.spring[0]!),
+      ...(["rabbit", "owl", "bear", "moose", "fan", "dog"] as const).map((
+        kind,
+      ) =>
+        createRunner(
+          { ...createLevel(1, undefined, 3).runners[0]!, kind },
+          THEME_STYLES.spring[0]!,
+        )
+      ),
     ]
   ) {
     assert(mesh.vertices.every(Number.isFinite));
@@ -190,4 +200,11 @@ Deno.test("the logo has a mesh for every letter", () => {
   const letters = createLogo();
   assert(letters.length === LOGO.length);
   assert(letters.every((mesh) => mesh.indices.length > 0));
+});
+
+Deno.test("each theme has its own styles, and spring is Japanese", () => {
+  assert(STYLES[THEME_STYLES.spring[0]!] === "Japanese spring");
+  const all = Object.values(THEME_STYLES).flat();
+  assert(new Set(all).size === all.length);
+  assert(all.every((style) => style >= 0 && style < STYLES.length));
 });

@@ -767,9 +767,21 @@
       opacity: 0.85;
       animation: fall linear infinite;
     }
+    /* In spring the same flakes are cherry petals that tumble as they fall. */
+    #snow.petals .flake {
+      background: #ffc6d8;
+      border-radius: 80% 0;
+      box-shadow: 0 0 2px rgba(255, 140, 180, 0.6);
+      animation-name: fall, tumble;
+    }
     @keyframes fall {
       to {
         transform: translate(var(--sway), 105vh);
+      }
+    }
+    @keyframes tumble {
+      to {
+        rotate: 720deg;
       }
     }
     @keyframes drip {

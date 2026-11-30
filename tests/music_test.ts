@@ -3,9 +3,12 @@ import { assert, assertNear } from "./assert.ts";
 
 Deno.test("MIDI 69 is 440 Hz", () => assertNear(midiToHz(69), 440));
 
-Deno.test("four songs, Summer Breeze first, each with its own sound", () => {
-  assert(SONGS.length === 4 && SONGS[0]!.name === "Summer Breeze");
-  assert(new Set(SONGS.map((song) => song.name)).size === 4);
+Deno.test("five songs in order, one per theme first, each with its own sound", () => {
+  assert(
+    SONGS.map((song) => song.name).join() ===
+      "Summer Breeze,Black Ice,Sakura Rush,Midnight Moose,Fjord Rocket",
+  );
+  assert(new Set(SONGS.map((song) => song.name)).size === 5);
   const ice = SONGS.find((song) => song.name === "Black Ice")!;
   const others = SONGS.filter((song) => song !== ice);
   assert(others.every((song) => song.voices.lead !== ice.voices.lead));

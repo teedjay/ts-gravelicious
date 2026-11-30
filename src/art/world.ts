@@ -9,6 +9,7 @@ import {
 import { drawFamily, drawFan, drawFence, drawFlag } from "./people.ts";
 import { random, type Shape, siteOf, snag } from "./shapes.ts";
 import { SCENERY, type Scenery, THEME_STYLES, type Zones } from "./styles.ts";
+import { torii } from "./spring.ts";
 
 const ROW = 2; // meters, matches the level's samples
 const BLEND = 6; // meters over which gravel turns into dirt, where they meet
@@ -48,8 +49,9 @@ export function createWorld(level: Level, style: number): Mesh {
     else if (kind === "family") drawFamily(b, level, prop, scenery.festive);
     else if (kind === "flag") drawFlag(b, level, prop, scenery.festive);
     else if (kind === "fence") drawFence(b, level, prop, scenery.festive);
-    else if (kind === "snag") (scenery.winter ? FROSTED_SNAG : SNAG)(site);
-    else if (kind === "pole") scenery.pole(site);
+    else if (kind === "snag") {
+      (scenery.theme === "winter" ? FROSTED_SNAG : SNAG)(site);
+    } else if (kind === "pole") scenery.pole(site);
     else if (kind === "landmark") {
       const list = shapes(scenery.landmarks);
       list[landmarks++ % list.length]!(site); // in turn, so none repeats soon
@@ -73,12 +75,14 @@ export function createWorld(level: Level, style: number): Mesh {
     );
   }
   const gravel = level.roads[0]!;
-  for (const patch of level.patches) puddle(b, level, gravel, patch);
-  gate(b, level, gravel, 0, RED);
-  gate(b, level, gravel, level.length, RED);
+  // In spring, petals float on the water, and the start and finish are torii.
+  const spring = scenery.theme === "spring";
+  for (const patch of level.patches) puddle(b, level, gravel, patch, spring);
+  gate(b, level, gravel, 0, RED, spring);
+  gate(b, level, gravel, level.length, RED, spring);
   for (const road of level.roads) {
     if (road.kind === "track") {
-      gate(b, level, road, entrance(road, gravel), YELLOW);
+      gate(b, level, road, entrance(road, gravel), YELLOW, false);
     }
   }
   return b.build();
@@ -92,6 +96,8 @@ const ICE: Vec3 = [0.55, 0.8, 1];
 const ICE_EDGE: Vec3 = [0.86, 0.95, 1.1];
 const SNOW: Vec3 = [0.97, 0.98, 1.02];
 const SNOW_SHADE: Vec3 = [0.74, 0.82, 0.98];
+const PETAL: Vec3 = [1, 0.66, 0.8];
+const PETAL_PALE: Vec3 = [1, 0.86, 0.92];
 const COLORS: Readonly<Record<Patch["kind"], readonly [Vec3, Vec3]>> = {
   water: [WATER, WATER_EDGE],
   mud: [MUD, MUD_EDGE],
@@ -103,7 +109,13 @@ const COLORS: Readonly<Record<Patch["kind"], readonly [Vec3, Vec3]>> = {
  * A patch lying on the gravel, following the ground, with a lighter rim:
  * water, mud with lumps, glassy ice with scratches, or a pile of loose snow.
  */
-function puddle(b: Builder, level: Level, gravel: Road, patch: Patch): void {
+function puddle(
+  b: Builder,
+  level: Level,
+  gravel: Road,
+  patch: Patch,
+  petals: boolean,
+): void {
   const water = patch.kind === "water" || patch.kind === "ice";
   const point = (angle: number, size: number): Vec3 => {
     // A wobbly rim, so that no two look alike.
@@ -125,6 +137,20 @@ function puddle(b: Builder, level: Level, gravel: Road, patch: Patch): void {
     const [body, edge] = COLORS[patch.kind];
     b.face([center, inner[1], inner[0]], body);
     b.face([inner[1], outer[1], outer[0], inner[0]], edge);
+  }
+  if (patch.kind === "water" && petals) {
+    for (let i = 0; i < 6; i++) {
+      const [x, y, z] = point(i * 2.4 + patch.p, 0.2 + (i % 3) * 0.2);
+      const r = 0.2;
+      b.face(
+        [[x + r, y + 0.02, z], [x, y + 0.02, z - r], [x - r, y + 0.02, z], [
+          x,
+          y + 0.02,
+          z + r,
+        ]],
+        i % 2 ? PETAL : PETAL_PALE,
+      );
+    }
   }
   if (patch.kind === "ice") {
     // Scratches from skates and studs catch the light.
@@ -305,9 +331,22 @@ function gate(
   road: Road,
   p: number,
   color: Vec3,
+  shrine: boolean, // a torii at the start and finish
 ): void {
   const reach = (road.halfWidth + 0.5) / Math.cos(road.headingAt(p));
   const height = road.kind === "gravel" ? 5 : 3.6;
+  if (shrine) {
+    const x = road.xAt(p), y = level.groundAt(x, p);
+    torii(
+      b,
+      (a, up, c) => [x + a, y + up, c - p],
+      reach * 2,
+      height,
+      0.4,
+      color,
+    );
+    return;
+  }
   const tops = [-1, 1].map((side): Vec3 => {
     const x = road.xAt(p) + side * reach;
     const y = level.groundAt(x, p);

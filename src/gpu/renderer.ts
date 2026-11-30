@@ -2,7 +2,7 @@ import { FLOATS_PER_VERTEX, type Mesh, type Renderer } from "../contracts.ts";
 import shader from "../shaders/world.wgsl" with { type: "text" };
 import { type Mat4, model, multiply, perspective, view } from "./matrix.ts";
 
-const UNIFORM_FLOATS = 48; // viewProjection and model (16 each), 4 vectors
+const UNIFORM_FLOATS = 52; // viewProjection and model (16 each), 5 vectors
 const UNIFORM_STRIDE = 256; // minimum offset alignment
 const SAMPLES = 4;
 const DEPTH_FORMAT = "depth24plus";
@@ -196,6 +196,7 @@ export async function createRenderer(
         object.uniforms[39] = state.winter; // right.w
         object.uniforms[43] = poses[i]!.glow ?? 0; // up.w
         object.uniforms[47] = state.time; // every mesh animates, not just the world
+        object.uniforms[48] = state.spring; // extra.x
       }
       // The sky draws with the first object's uniforms. The rows of the view
       // matrix are the camera's axes.

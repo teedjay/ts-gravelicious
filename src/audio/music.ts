@@ -1,4 +1,4 @@
-// Original chip tunes built from SID-style voices: three songs to choose from.
+// Original chip tunes built from SID- and Amiga-style voices: five songs.
 import type { AudioBus } from "../contracts.ts";
 
 const LOOKAHEAD_SECONDS = 0.2;
@@ -22,7 +22,9 @@ export type Instrument =
   | "slam" // crushed, punchy bass
   | "thud" // crushed kick
   | "crack" // crushed snare
-  | "orchestra"; // an orchestra hit
+  | "orchestra" // an orchestra hit
+  | "flute" // a breathy flute: no glide, a gentle late vibrato
+  | "koto"; // plucked strings, strummed through the chord
 
 /** Which instrument plays each part of a song. */
 export interface Voices {
@@ -82,6 +84,8 @@ const MAJOR = [0, 4, 7, 12];
 const MINOR7 = [0, 3, 7, 10];
 const DOMINANT7 = [0, 4, 7, 10];
 const MAJOR7 = [0, 4, 7, 11];
+const SUS4 = [0, 5, 7, 12];
+const FIFTH = [0, 7, 12, 19];
 
 const bars = <T>(...list: T[]): readonly T[] => list;
 
@@ -460,11 +464,107 @@ const BLACK_ICE: Song = (() => {
   };
 })();
 
+/**
+ * A Japanese spring sprint in the in-sen scale on E (E F A B D) at 152 BPM:
+ * a breathy, shakuhachi-like flute sings over strummed koto chords, a pumping
+ * bass, taiko-like booms on syncopated beats and shime-like snare taps. The
+ * hook leans on the 3+3+2 rhythm of the booms and sighs from F down to E.
+ */
+const SAKURA_RUSH: Song = (() => {
+  // The hook, a call that sighs down to E, and one that rises to a half close.
+  const call: Phrase = [[0, 76, 3], [3, 81, 3], [6, 83, 2], [8, 86, 6], [
+    14,
+    83,
+    2,
+  ]];
+  const sigh: Phrase = [[0, 77, 3], [3, 81, 3], [6, 77, 2], [8, 76, 8]];
+  const hook: readonly Phrase[] = [
+    call,
+    sigh,
+    [[0, 74, 3], [3, 77, 3], [6, 81, 2], [8, 83, 2], [10, 81, 2], [12, 77, 4]],
+    [[0, 81, 6], [6, 77, 2], [8, 76, 8]],
+  ];
+  // The answer: the same call, but it climbs to the high E and steps up.
+  const answer: readonly Phrase[] = [
+    call,
+    [[0, 77, 3], [3, 81, 3], [6, 83, 2], [8, 88, 8]],
+    [[0, 86, 3], [3, 83, 3], [6, 81, 2], [8, 83, 2], [10, 81, 2], [12, 77, 4]],
+    [[0, 76, 12], [12, 81, 2], [14, 83, 2]],
+  ];
+  // The lift: long, high notes in a falling sequence, up to the top A.
+  const bloom: Phrase = [[0, 88, 6], [6, 86, 2], [8, 88, 4], [12, 81, 4]];
+  const lift: readonly Phrase[] = [
+    bloom,
+    [[0, 89, 6], [6, 88, 2], [8, 86, 4], [12, 81, 4]],
+    [[0, 77, 3], [3, 81, 3], [6, 86, 2], [8, 89, 6], [14, 88, 2]],
+    [[0, 88, 10], [10, 86, 2], [12, 83, 2], [14, 81, 2]],
+  ];
+  const peak: readonly Phrase[] = [
+    bloom,
+    [[0, 89, 6], [6, 88, 2], [8, 86, 2], [10, 88, 2], [12, 89, 4]],
+    [[0, 93, 6], [6, 89, 2], [8, 88, 4], [12, 86, 4]],
+    // Home with the hook's rhythm, and a low B back into the call.
+    [[0, 83, 3], [3, 81, 3], [6, 77, 2], [8, 76, 6], [14, 71, 2]],
+  ];
+  return {
+    name: "Sakura Rush",
+    bpm: 152,
+    voices: {
+      lead: "flute",
+      chord: "koto",
+      bass: "drive",
+      kick: "boom",
+      snare: "snare",
+    },
+    // E5 F Dm Esus4, E5 F Am Esus4, Am Dm F E5, Am Dm F Esus4.
+    harmony: bars<readonly [number, Chord]>(
+      [40, FIFTH],
+      [41, MAJOR],
+      [38, MINOR],
+      [40, SUS4],
+      [40, FIFTH],
+      [41, MAJOR],
+      [45, MINOR],
+      [40, SUS4],
+      [45, MINOR],
+      [38, MINOR],
+      [41, MAJOR],
+      [40, FIFTH],
+      [45, MINOR],
+      [38, MINOR],
+      [41, MAJOR],
+      [40, SUS4],
+    ),
+    melody: [...hook, ...answer, ...lift, ...peak],
+    // Driving roots with octave and fifth kicks, like a festival drum line.
+    bass: [0, null, 0, 12, 0, null, 7, null, 0, null, 0, 12, 0, 7, 12, 7],
+    groove: (bar, beat) => {
+      const second = bar >= 8;
+      const fill = (bar === 7 || bar === 15) && beat >= 12;
+      return {
+        chord: beat % 4 === 2 || (second && beat % 4 === 0),
+        // Taiko: a boom on the one, a syncopated "don-don", more later.
+        kick: !fill &&
+          (beat === 0 || beat === 6 || beat === 8 || (second && beat === 14)),
+        snare: fill
+          ? 0.3 + 0.12 * (beat - 12)
+          : beat === 4 || beat === 12
+          ? 0.65
+          : beat === 10
+          ? 0.2
+          : 0,
+        hat: fill ? 0 : beat % 2 === 0 ? 0.04 : second ? 0.025 : 0,
+      };
+    },
+  };
+})();
+
 export const SONGS: readonly Song[] = [
   SUMMER_BREEZE,
-  FJORD_ROCKET,
-  MIDNIGHT_MOOSE,
   BLACK_ICE,
+  SAKURA_RUSH,
+  MIDNIGHT_MOOSE,
+  FJORD_ROCKET,
 ];
 
 /** Sixteenths in one loop of a song. */
@@ -536,9 +636,17 @@ export function notesAt(song: Song, step: number): Note[] {
     notes.push({
       instrument: voices.chord,
       midi: root + 24,
-      // A choir holds through the bar; an arpeggio stabs.
-      seconds: voices.chord === "choir" ? sixteenth * 16 : sixteenth * 1.6,
-      gain: voices.chord === "choir" ? 0.2 : 0.12,
+      // A choir holds through the bar; a koto rings; an arpeggio stabs.
+      seconds: voices.chord === "choir"
+        ? sixteenth * 16
+        : voices.chord === "koto"
+        ? sixteenth * 3
+        : sixteenth * 1.6,
+      gain: voices.chord === "choir"
+        ? 0.2
+        : voices.chord === "koto"
+        ? 0.16
+        : 0.12,
       chord,
     });
   }
@@ -912,6 +1020,59 @@ export function play(bus: AudioBus, note: Note, time: number): void {
       tone.frequency.setValueAtTime(190, time);
       tone.frequency.exponentialRampToValueAtTime(120, time + 0.08);
       tone.connect(out);
+      break;
+    }
+    case "flute": {
+      // A crushed triangle with a quiet sine an octave up, a chiff of breath
+      // on the attack and a little air under it. It never glides; a gentle
+      // vibrato comes in late on held notes.
+      const out = crushed(context, envelope(bus, time, note, 0.02, 0.75, 0.12));
+      const vibrato = oscillator(context, 5, time, stop, "sine");
+      const cents = new GainNode(context, { gain: 0 });
+      cents.gain.setValueAtTime(0, time + 0.18);
+      cents.gain.linearRampToValueAtTime(18, time + 0.45);
+      vibrato.connect(cents);
+      for (
+        const [wave, octave, level] of [["triangle", 1, 0.7], [
+          "sine",
+          2,
+          0.2,
+        ]] as const
+      ) {
+        const voice = oscillator(context, hz * octave, time, stop, wave);
+        cents.connect(voice.detune);
+        voice.connect(new GainNode(context, { gain: level })).connect(out);
+      }
+      const air = new BiquadFilterNode(context, {
+        type: "bandpass",
+        frequency: Math.min(hz * 3, 9000),
+        Q: 2,
+      });
+      const breath = new GainNode(context, { gain: 0.6 });
+      breath.gain.setTargetAtTime(0.08, time + 0.02, 0.03);
+      noiseSource(context, time, stop).connect(air).connect(breath)
+        .connect(out);
+      break;
+    }
+    case "koto": {
+      // Each chord tone a plucked string, a moment after the last: a strum.
+      // A thin pulse and a triangle, darkening as they ring out.
+      const out = crushed(context, envelope(bus, time, note, 0.001, 1, 0.15));
+      const tone = new BiquadFilterNode(context, { type: "lowpass", Q: 2 });
+      tone.frequency.setValueAtTime(Math.min(hz * 10, 12000), time);
+      tone.frequency.exponentialRampToValueAtTime(hz * 2, time + 0.35);
+      tone.connect(out);
+      (note.chord ?? [0]).forEach((semitones, i) => {
+        const at = time + i * 0.014;
+        const string = new GainNode(context, { gain: 0 });
+        string.gain.setValueAtTime(0.3, at);
+        string.gain.setTargetAtTime(0, at + 0.003, 0.15);
+        const pitch = hz * 2 ** (semitones / 12);
+        for (const wave of [pulseOf(context, 0.2), "triangle" as const]) {
+          oscillator(context, pitch, at, stop, wave).connect(string);
+        }
+        string.connect(tone);
+      });
       break;
     }
     case "boom": {
