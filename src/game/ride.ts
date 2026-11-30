@@ -38,8 +38,9 @@ export interface Ride {
   readonly hits: number; // obstacles hit so far
   readonly grace: number; // seconds until obstacles can hit again
   readonly struck: readonly Struck[]; // runners hit so far
-  readonly water: boolean; // riding through a puddle
+  readonly water: boolean; // riding through a puddle or loose snow
   readonly mud: boolean; // riding through mud
+  readonly ice: boolean; // sliding on ice
   readonly turbo: number; // seconds of BlueCow left
   readonly camHeading: number;
   readonly camSwing: number; // -1 left .. 1 right, follows the steering
@@ -65,6 +66,8 @@ const CONTACT = 0.15; // below this gap the tires still grip
 const BRAKE = 22; // m/s², on top of drag and slope
 const MAX_HEADING = 1.3; // never turns back
 const MUD_DRAG = 1.4; // per second, of the speed
+const ICE_DRAG = 0.7; // per second: the wheels spin and the bike scrapes
+const ICE_GRIP = 1.2; // per second the course follows the heading; 15 on gravel
 const SLOWED = {
   rabbit: 0.7,
   owl: 0.75,
@@ -129,6 +132,7 @@ export function startRide(level: Level): Ride {
     struck: [],
     water: false,
     mud: false,
+    ice: false,
     turbo: 0,
     camHeading: gravel.headingAt(0),
     camSwing: 0,
@@ -173,13 +177,14 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
   const turn = TURN_RATE / (1 + (r.speed / TURN_SPEED) ** 2) *
     Math.min(1, r.speed / 4) * (skid ? 1.6 : 1) * (grip ? 1 : 0.7);
   let heading = r.heading + steer * turn * dt;
-  if (wanted === 0 && grip) { // forgiving: gently follows the road
+  if (wanted === 0 && grip && !r.ice) { // forgiving: gently follows the road
     const assist = 0.8 * (1 - Math.abs(steer));
     heading = approach(heading, under.headingAt(r.p), assist, dt);
   }
   heading = clamp(heading, -MAX_HEADING, MAX_HEADING);
+  // On ice the bike keeps sliding the way it went.
   let course = grip
-    ? approach(r.course, heading, skid ? 2.5 : 15, dt)
+    ? approach(r.course, heading, r.ice ? ICE_GRIP : skid ? 2.5 : 15, dt)
     : r.course;
 
   // Speed
@@ -194,7 +199,9 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
   const turbo = r.finished ? 0 : Math.max(0, r.turbo - dt);
   const power = turbo > 0 ? TURBO_POWER : 1;
   if (grip) {
-    if (hard) speed += Math.min(7, 90 / Math.max(speed, 1)) * power * dt;
+    if (hard && !r.ice) {
+      speed += Math.min(7, 90 / Math.max(speed, 1)) * power * dt;
+    }
     if (input.brake) speed -= BRAKE * dt;
     if (r.offRoad) speed -= speed * 0.22 * dt;
     speed -= (0.4 + SLOPE_PULL * grade) * dt;
@@ -301,8 +308,8 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
     }
   }
 
-  // Water splashes for free; mud drags.
-  let water = false, mud = false;
+  // Water and snow splash for free; mud drags; ice slides.
+  let water = false, mud = false, ice = false;
   if (gap < CONTACT) {
     const gravel = level.roads[0]!;
     const lateral = (x - gravel.xAt(p)) * Math.cos(gravel.headingAt(p));
@@ -311,13 +318,15 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
       const along = (p - patch.p) / patch.halfLength;
       const across = (lateral - patch.lateral) / patch.halfWidth;
       if (along * along + across * across < 1) {
-        if (patch.kind === "water") water = true;
+        if (patch.kind === "water" || patch.kind === "snow") water = true;
+        else if (patch.kind === "ice") ice = true;
         else mud = true;
       }
     }
   }
   if (mud && !r.finished) speed -= speed * MUD_DRAG * dt;
   if (mud) boost = 0; // mud spills the BlueCow too
+  if (ice && !r.finished) speed -= speed * ICE_DRAG * dt;
 
   const onto = level.nearestRoad(x, p);
   const offRoad = Math.abs(x - onto.xAt(p)) * Math.cos(onto.headingAt(p)) >
@@ -370,6 +379,7 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
     struck,
     water,
     mud,
+    ice,
     turbo: boost,
     camHeading: approach(r.camHeading, course, 5, dt),
     // Follows the lean, which is already smooth, so it starts and stops softly.
@@ -388,5 +398,42 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
       dt,
     ),
     camFast: approach(r.camFast, clamp((speed - 5) / 22, 0, 1), 3, dt),
+  };
+}
+
+/**
+ * A cheat for testing the finish: the bike jumps ahead to `meters` before the
+ * line, on the middle of the gravel, at a good speed. The clock keeps running
+ * from where it was.
+ */
+export function skipToFinish(ride: Ride, level: Level, meters = 250): Ride {
+  if (ride.finished) return ride;
+  const p = Math.max(ride.p, level.length - meters);
+  const gravel = level.roads[0]!;
+  const x = gravel.xAt(p);
+  const y = level.groundAt(x, p);
+  const heading = gravel.headingAt(p);
+  return {
+    ...ride,
+    started: true,
+    x,
+    p,
+    y,
+    vy: 0,
+    gap: 0,
+    airborne: false,
+    speed: Math.max(ride.speed, 14),
+    heading,
+    course: heading,
+    steer: 0,
+    lean: 0,
+    grace: 1,
+    water: false,
+    mud: false,
+    ice: false,
+    camHeading: heading,
+    camSwing: 0,
+    camY: y,
+    shade: 0,
   };
 }

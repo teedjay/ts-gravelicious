@@ -8,7 +8,7 @@ import {
 } from "./builder.ts";
 import { drawFamily, drawFan, drawFence, drawFlag } from "./people.ts";
 import { random, type Shape, siteOf, snag } from "./shapes.ts";
-import { SCENERY, type Scenery, type Zones } from "./styles.ts";
+import { SCENERY, type Scenery, THEME_STYLES, type Zones } from "./styles.ts";
 
 const ROW = 2; // meters, matches the level's samples
 const BLEND = 6; // meters over which gravel turns into dirt, where they meet
@@ -23,9 +23,16 @@ const OBSTACLE_TOP: Vec3 = [0.6, 0.63, 0.7];
 const BOULDER = [1, 0, 0.92, 0.45, 0.55, 0.95, 0, 1];
 // Old bare trees look the same in every style: weathered wood, mossy feet.
 const SNAG = snag([0.36, 0.28, 0.22], [0.78, 0.76, 0.72], [0.36, 0.56, 0.2]);
+// In winter, frosted silver with its feet in the snow.
+const FROSTED_SNAG = snag([0.3, 0.26, 0.24], [0.9, 0.92, 0.96], [
+  0.95,
+  0.97,
+  1,
+]);
 
 /** Scenery styles to choose between; the index goes to createWorld. */
 export const STYLES: readonly string[] = SCENERY.map((style) => style.name);
+export { THEME_STYLES };
 
 export function createWorld(level: Level, style: number): Mesh {
   const b = createBuilder();
@@ -41,7 +48,7 @@ export function createWorld(level: Level, style: number): Mesh {
     else if (kind === "family") drawFamily(b, level, prop, scenery.festive);
     else if (kind === "flag") drawFlag(b, level, prop, scenery.festive);
     else if (kind === "fence") drawFence(b, level, prop, scenery.festive);
-    else if (kind === "snag") SNAG(site);
+    else if (kind === "snag") (scenery.winter ? FROSTED_SNAG : SNAG)(site);
     else if (kind === "pole") scenery.pole(site);
     else if (kind === "landmark") {
       const list = shapes(scenery.landmarks);
@@ -81,10 +88,23 @@ const WATER: Vec3 = [0.2, 0.5, 0.95];
 const WATER_EDGE: Vec3 = [0.6, 0.82, 1];
 const MUD: Vec3 = [0.28, 0.17, 0.09];
 const MUD_EDGE: Vec3 = [0.42, 0.28, 0.16];
+const ICE: Vec3 = [0.55, 0.8, 1];
+const ICE_EDGE: Vec3 = [0.86, 0.95, 1.1];
+const SNOW: Vec3 = [0.97, 0.98, 1.02];
+const SNOW_SHADE: Vec3 = [0.74, 0.82, 0.98];
+const COLORS: Readonly<Record<Patch["kind"], readonly [Vec3, Vec3]>> = {
+  water: [WATER, WATER_EDGE],
+  mud: [MUD, MUD_EDGE],
+  ice: [ICE, ICE_EDGE],
+  snow: [SNOW_SHADE, SNOW],
+};
 
-/** Water or mud lying on the gravel, following the ground, with a lighter rim. */
+/**
+ * A patch lying on the gravel, following the ground, with a lighter rim:
+ * water, mud with lumps, glassy ice with scratches, or a pile of loose snow.
+ */
 function puddle(b: Builder, level: Level, gravel: Road, patch: Patch): void {
-  const water = patch.kind === "water";
+  const water = patch.kind === "water" || patch.kind === "ice";
   const point = (angle: number, size: number): Vec3 => {
     // A wobbly rim, so that no two look alike.
     const wobble = 1 + 0.12 * Math.sin(angle * 3 + patch.p) +
@@ -102,11 +122,38 @@ function puddle(b: Builder, level: Level, gravel: Road, patch: Patch): void {
     // Angles run from +p toward +x, which is clockwise seen from above.
     const inner = [point(a, 0.75), point(c, 0.75)] as const;
     const outer = [point(a, 1), point(c, 1)] as const;
-    const body = water ? WATER : MUD, edge = water ? WATER_EDGE : MUD_EDGE;
+    const [body, edge] = COLORS[patch.kind];
     b.face([center, inner[1], inner[0]], body);
     b.face([inner[1], outer[1], outer[0], inner[0]], edge);
   }
-  if (!water) {
+  if (patch.kind === "ice") {
+    // Scratches from skates and studs catch the light.
+    for (let i = 0; i < 6; i++) {
+      const a = point(i * 1.9 + patch.p, 0.15 + (i % 3) * 0.22);
+      const c = point(i * 1.9 + patch.p + 0.5, 0.25 + (i % 2) * 0.3);
+      b.beam([a[0], a[1] + 0.01, a[2]], [c[0], c[1] + 0.01, c[2]], 0.04, [
+        1.2,
+        1.25,
+        1.3,
+      ]);
+    }
+  } else if (patch.kind === "snow") {
+    // A loose pile: soft heaps, highest in the middle.
+    for (let i = 0; i < 7; i++) {
+      const [x, y, z] = point(i * 2.4 + patch.p, i ? 0.25 + (i % 3) * 0.2 : 0);
+      const size = (i ? 0.9 : 1.4) * Math.min(patch.halfWidth, 1.4);
+      b.lathe(
+        [x, y - 0.1, z],
+        [1, 0, 0.8, 0.55, 0, 1],
+        size,
+        size * 0.7,
+        6,
+        SNOW_SHADE,
+        SNOW,
+        true,
+      );
+    }
+  } else if (!water) {
     // Lumps of mud.
     for (let i = 0; i < 5; i++) {
       const [x, y, z] = point(i * 2.4 + patch.p, 0.2 + (i % 3) * 0.2);

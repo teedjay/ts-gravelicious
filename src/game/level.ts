@@ -2,6 +2,7 @@ import {
   ALL_FEATURES,
   type Features,
   type Level,
+  LEVELS,
   type Obstacle,
   type Patch,
   type Prop,
@@ -96,10 +97,18 @@ const isActive = (road: Road, p: number) =>
 const outside = (road: Road, x: number, p: number) =>
   Math.abs(x - road.xAt(p)) * Math.cos(road.headingAt(p)) - road.halfWidth;
 
+/**
+ * Level `number` (1-based, in LEVELS) from a seed. Every level follows the same
+ * rules, so that each seed gives each level its own valley.
+ */
 export function createLevel(
   seed: number,
   features: Features = ALL_FEATURES,
+  number = 1,
 ): Level {
+  const theme = LEVELS[number - 1]?.theme ?? "summer";
+  const winter = theme === "winter";
+  seed += (number - 1) * 100_003;
   const random = createRandom(seed);
   const between = (lo: number, hi: number) => lo + random() * (hi - lo);
   const ys = new Float64Array(COUNT);
@@ -554,15 +563,18 @@ export function createLevel(
       ? 0
       : (wet() < 0.5 ? -1 : 1) * (GRAVEL_HALF_WIDTH - halfWidth + 0.4);
     allPatches.push({
-      kind: i % 2 === 0 ? "water" : "mud",
+      kind: i % 2 === 0 ? winter ? "snow" : "water" : winter ? "ice" : "mud",
       p,
       lateral,
       halfLength: wetBetween(3, 5),
       halfWidth,
     });
   }
+  // Loose snow switches with water, and ice with mud.
   const patches = allPatches.filter((patch) =>
-    patch.kind === "water" ? features.water : features.mud
+    patch.kind === "water" || patch.kind === "snow"
+      ? features.water
+      : features.mud
   );
   const inPatch = (x: number, p: number, margin: number) =>
     patches.some((patch) => {
@@ -626,6 +638,15 @@ export function createLevel(
   const crazyBetween = (lo: number, hi: number) => lo + crazy() * (hi - lo);
   // Fans with a BlueCow wait on long straights, and step a little onto the
   // road as the rider comes; they never cross it.
+  // Fans wait on the side of the gravel away from any track, so that they are
+  // never by a single track.
+  const fanSide = (p: number, side: number) => {
+    for (const s of [side, -side]) {
+      const from = beside(gravel, p, -s * (GRAVEL_HALF_WIDTH + 8));
+      if (nearestRoad(from, p).kind === "gravel") return s;
+    }
+    return 0;
+  };
   const straight = (p: number) =>
     // About the straightest third of the gravel.
     Math.abs(gravel.headingAt(p + 50) - gravel.headingAt(p - 50)) < 0.28 &&
@@ -633,12 +654,12 @@ export function createLevel(
   // Not before a quarter of the way down.
   for (let p = LENGTH * 0.25; p < LENGTH - 120; p += crazyBetween(25, 45)) {
     if (runners.some((r) => r.kind === "fan" && p - r.p < 150)) continue;
-    const side = crazy() < 0.5 ? -1 : 1;
+    const side = fanSide(p, crazy() < 0.5 ? -1 : 1);
     // Walking pace: they set off early and are long in view.
     const span = crazyBetween(200, 300);
     const variant = crazy();
     if (!features.fans || !quiet(p) || nearRamp(gravel, p)) continue;
-    if (!straight(p)) continue;
+    if (!straight(p) || side === 0) continue;
     if (allPatches.some((patch) => Math.abs(patch.p - p) < 15)) continue;
     runners.push({
       kind: "fan",
@@ -659,7 +680,8 @@ export function createLevel(
   for (let p = first.to + 15; features.fans && p < first.to + 300; p += 5) {
     if (!straight(p) || !quiet(p) || nearRamp(gravel, p)) continue;
     if (allPatches.some((patch) => Math.abs(patch.p - p) < 15)) continue;
-    const side = crazy() < 0.5 ? -1 : 1;
+    const side = fanSide(p, crazy() < 0.5 ? -1 : 1);
+    if (side === 0) continue;
     const span = crazyBetween(200, 300);
     runners.push({
       kind: "fan",
@@ -708,6 +730,8 @@ export function createLevel(
   runners.sort((a, b) => a.p - b.p);
 
   return {
+    number,
+    theme,
     length: LENGTH,
     from: FROM,
     to: TO,

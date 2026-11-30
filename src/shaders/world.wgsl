@@ -2,7 +2,7 @@ struct Uniforms {
   viewProjection: mat4x4f,
   model: mat4x4f,
   eye: vec4f, // xyz: camera position, w: forest shade 0..1
-  right: vec4f, // xyz: screen right, scaled by the half width of the view
+  right: vec4f, // xyz: screen right, scaled by the half width of the view; w: winter 0..1
   up: vec4f, // xyz: screen up, scaled by the half height of the view
   forward: vec4f, // xyz: view direction, w: time in seconds
 }
@@ -11,6 +11,12 @@ struct Uniforms {
 
 const HORIZON = vec3f(0.74, 0.9, 1.0);
 const ZENITH = vec3f(0.1, 0.5, 0.96);
+// Winter: a pale, hazy horizon under a cold, washed-out blue.
+const WINTER_HORIZON = vec3f(0.88, 0.93, 1.0);
+const WINTER_ZENITH = vec3f(0.36, 0.58, 0.86);
+
+fn winter() -> f32 { return u.right.w; }
+fn horizon() -> vec3f { return mix(HORIZON, WINTER_HORIZON, winter()); }
 
 struct Varyings {
   @builtin(position) position: vec4f,
@@ -77,9 +83,10 @@ fn fragmentMain(in: Varyings) -> @location(0) vec4f {
   let shade = u.eye.w;
   let light = dot(normalize(in.normal), normalize(vec3f(0.5, 0.8, 0.2)));
   // Cool shadows and warm light keep the shadows colorful.
-  let dark = vec3f(0.5, 0.58, 0.8);
+  let dark = mix(vec3f(0.5, 0.58, 0.8), vec3f(0.56, 0.66, 0.92), winter());
   let half = vec3f(0.8, 0.84, 0.92);
-  let bright = vec3f(1.1, 1.06, 0.96);
+  // Low winter sun: the light turns colder, the shadows bluer.
+  let bright = mix(vec3f(1.1, 1.06, 0.96), vec3f(1.06, 1.06, 1.08), winter());
   let band = select(select(dark, half, light > 0.15), bright, light > 0.55);
 
   // Blocky patches on the ground make speed visible; they fade before they shimmer.
@@ -91,7 +98,8 @@ fn fragmentMain(in: Varyings) -> @location(0) vec4f {
   let forest = mix(vec3f(1.0), mix(vec3f(0.46, 0.58, 0.62), vec3f(1.15, 1.08, 0.8), fleck), shade);
 
   let fog = 1.0 - exp(-distance * (0.0022 + 0.006 * shade));
-  let fogColor = mix(HORIZON, vec3f(0.2, 0.42, 0.42), shade * 0.8);
+  let deep = mix(vec3f(0.2, 0.42, 0.42), vec3f(0.6, 0.7, 0.8), winter());
+  let fogColor = mix(horizon(), deep, shade * 0.8);
   let color = in.color * (band + patches) * forest;
   return vec4f(mix(color, fogColor, fog), 1.0);
 }
@@ -121,7 +129,7 @@ fn ridge(azimuth: f32, scale: f32, seed: f32) -> f32 {
 @fragment
 fn skyFragment(in: Sky) -> @location(0) vec4f {
   let ray = normalize(in.ray);
-  var color = mix(HORIZON, ZENITH, smoothstep(0.0, 0.55, ray.y));
+  var color = mix(horizon(), mix(ZENITH, WINTER_ZENITH, winter()), smoothstep(0.0, 0.55, ray.y));
 
   // Sun with a flat glow
   let sun = dot(ray, normalize(vec3f(0.4, 0.42, -0.85)));
@@ -144,10 +152,13 @@ fn skyFragment(in: Sky) -> @location(0) vec4f {
     let snow = step(0.075 + 0.03 * noise(vec2f(azimuth * 30.0, 1.0)), ray.y);
     color = mix(vec3f(0.5, 0.68, 0.9), vec3f(0.97, 0.99, 1.0), snow);
   }
-  if (ray.y < ridge(azimuth, 6.0, 17.0) * 0.075 - 0.03) {
-    color = vec3f(0.42, 0.66, 0.78);
+  let near = ridge(azimuth, 6.0, 17.0) * 0.075 - 0.03;
+  if (ray.y < near) {
+    // In winter the near hills are white too, with blue shadows low down.
+    let frost = mix(vec3f(0.62, 0.74, 0.9), vec3f(0.93, 0.96, 1.0), smoothstep(near - 0.04, near, ray.y));
+    color = mix(vec3f(0.42, 0.66, 0.78), frost, winter());
   }
   let haze = 1.0 - smoothstep(-0.3, 0.02, ray.y);
-  color = mix(color, HORIZON, haze);
+  color = mix(color, horizon(), haze);
   return vec4f(mix(color, color * vec3f(0.72, 0.86, 0.9), u.eye.w * 0.6), 1.0);
 }

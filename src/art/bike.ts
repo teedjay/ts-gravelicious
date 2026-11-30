@@ -138,6 +138,15 @@ export function createDust(style: number): Mesh[] {
     return b.build();
   };
   const scenery = SCENERY[style]!;
+  if (scenery.winter) {
+    // Powder snow, packed snow, loose snow and ice chips.
+    return [
+      puff([0.92, 0.94, 1], 0.4),
+      puff([0.8, 0.86, 0.98], 0.35),
+      puff([0.97, 0.98, 1], 0.2),
+      puff([0.6, 0.84, 1], 0.35),
+    ];
+  }
   return [
     puff(scenery.gravel, 0.45),
     puff(scenery.dirt, 0.45),

@@ -8,7 +8,7 @@ import {
   createStreak,
   createWheel,
 } from "../src/art/bike.ts";
-import { createWorld, STYLES } from "../src/art/world.ts";
+import { createWorld, STYLES, THEME_STYLES } from "../src/art/world.ts";
 import {
   CHEER,
   FLOATS_PER_VERTEX,
@@ -94,6 +94,16 @@ Deno.test("meshes are finite, and the terrain faces up", () => {
       ),
       createStreak(),
       ...STYLES.map((_, style) => createWorld(createLevel(1), style)),
+      // Winter: snow and ice on the road, and the winter animals.
+      createWorld(createLevel(1, undefined, 2), THEME_STYLES.winter[0]!),
+      ...(["rabbit", "owl", "bear", "moose", "fan", "dog"] as const).map((
+        kind,
+      ) =>
+        createRunner(
+          { ...createLevel(1).runners[0]!, kind },
+          THEME_STYLES.winter[0]!,
+        )
+      ),
     ]
   ) {
     assert(mesh.vertices.every(Number.isFinite));

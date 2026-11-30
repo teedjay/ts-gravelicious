@@ -210,14 +210,19 @@ export function createFramer(
         if (i % 3 === 0) emit(ride, MUD, false, 0.45, 0.2, 5, 2);
       }
     }
-    if ((ride.water || ride.mud) && ride.speed > 1) {
-      wetDebt += dt * (35 + 55 * fast);
+    // Ice: chips scraped off by the sliding tire, low and glittering.
+    if (ride.ice && !last.ice) {
+      for (let i = 0; i < 18; i++) emit(ride, MUD, true, 0.12, 0.6, 6, 6);
+    }
+    if ((ride.water || ride.mud || ride.ice) && ride.speed > 1) {
+      wetDebt += dt * (35 + 55 * fast) * (ride.ice ? 0.6 : 1);
     }
     for (; wetDebt >= 1; wetDebt--) {
       if (ride.water) {
         emit(ride, WATER, true, 0.18, 0.4, 6, 5 + 5 * fast);
         if (wetDebt % 3 < 1) emit(ride, WATER, false, 0.55, 0.3, 4, 2.5);
       } else if (ride.mud) emit(ride, MUD, true, 0.14, 0.25, 6, 4 + 2 * fast);
+      else if (ride.ice) emit(ride, MUD, true, 0.1, 0.6, 3, 3 + 3 * fast);
     }
 
     for (const pool of pools) {
@@ -453,10 +458,12 @@ export function createFramer(
     braking: false,
     water: false,
     mud: false,
+    ice: false,
   };
   const frame = {
     time: 0,
     shade: 0,
+    winter: level.theme === "winter" ? 1 : 0,
     camera,
     poses: [
       world,
@@ -485,6 +492,7 @@ export function createFramer(
     last.braking = ride.braking && ride.speed > 1.5;
     last.water = ride.water;
     last.mud = ride.mud;
+    last.ice = ride.ice;
     updateRunners(ride);
 
     const rest = restLean(ride);

@@ -1,4 +1,5 @@
 // The scenery styles: palettes, and which shapes grow where.
+import type { Theme } from "../contracts.ts";
 import type { Vec3 } from "./builder.ts";
 import type { Festive } from "./people.ts";
 import * as s from "./shapes.ts";
@@ -9,6 +10,7 @@ type Shapes = Zones<readonly s.Shape[]>;
 
 export interface Scenery {
   readonly name: string;
+  readonly winter: boolean; // snow everywhere, and people in winter clothes
   readonly gravel: Vec3;
   readonly center: Vec3; // between the wheel tracks of the gravel
   readonly dirt: Vec3;
@@ -54,6 +56,7 @@ const fjell = (): Scenery => {
   const bells = s.flowers([[0.4, 0.4, 1], [0.6, 0.35, 0.95]], 0.09, 0.22);
   return {
     name: "Norwegian summer",
+    winter: false,
     gravel: [0.88, 0.8, 0.67],
     center: [0.68, 0.7, 0.42],
     dirt: [0.52, 0.31, 0.18],
@@ -150,6 +153,7 @@ const autumn = (): Scenery => {
   const straw = s.grass(STRAW, [1, 0.88, 0.5]);
   return {
     name: "Golden autumn",
+    winter: false,
     gravel: [0.86, 0.82, 0.8],
     center: [0.74, 0.62, 0.42],
     dirt: [0.34, 0.2, 0.2],
@@ -238,6 +242,7 @@ const storybook = (): Scenery => {
   const tulips = s.flowers([PINK, PEACH, LILAC, SKY], 0.13, 0.2);
   return {
     name: "Candy storybook",
+    winter: false,
     gravel: [1, 0.88, 0.7],
     center: [1, 0.7, 0.66],
     dirt: [0.56, 0.24, 0.26],
@@ -312,4 +317,100 @@ const storybook = (): Scenery => {
   };
 };
 
-export const SCENERY: readonly Scenery[] = [fjell(), autumn(), storybook()];
+const winter = (): Scenery => {
+  const SNOW: Vec3 = [0.97, 0.98, 1];
+  const DRIFT: Vec3 = [0.72, 0.8, 0.96]; // snow in its own shade
+  const GRANITE: Vec3 = [0.44, 0.48, 0.58];
+  const SPRUCE: Vec3 = [0.05, 0.3, 0.24];
+  const PINE: Vec3 = [0.12, 0.36, 0.22];
+  const FROST: Vec3 = [0.86, 0.9, 0.98];
+  const ICE: Vec3 = [0.62, 0.84, 1];
+  const STRAW: Vec3 = [0.78, 0.66, 0.42];
+  const BERRY: Vec3 = [0.9, 0.12, 0.16];
+  const spruce = s.snowySpruce([SPRUCE, [0.06, 0.34, 0.2]], SNOW, 3, 0.21);
+  const slender = s.snowySpruce([[0.04, 0.28, 0.28]], SNOW, 4, 0.17);
+  const pine = s.snowyPine([0.62, 0.36, 0.2], [PINE, [0.16, 0.4, 0.26]], SNOW);
+  const birch = s.birch([FROST, [0.92, 0.95, 1], [0.8, 0.86, 0.96]]);
+  const juniper = s.juniper([0.1, 0.32, 0.26], SNOW);
+  const shrub = s.dome([0.16, 0.36, 0.22], SNOW, SNOW, true);
+  const rowan = s.dome([0.4, 0.3, 0.28], SNOW, BERRY, true);
+  return {
+    name: "Norwegian winter",
+    winter: true,
+    // Packed snow, sanded brown in the wheel tracks, so the road stands out.
+    gravel: [0.74, 0.68, 0.64],
+    center: [0.9, 0.9, 0.94],
+    dirt: [0.66, 0.72, 0.86],
+    verge: [[0.9, 0.93, 1], [0.86, 0.9, 0.98]],
+    ground: [[0.97, 0.98, 1], [0.9, 0.93, 0.99]],
+    patch: [[0.82, 0.88, 1], [0.8, 0.86, 0.96]],
+    tree: [[spruce, birch, slender], [spruce, slender, pine, spruce, birch]],
+    bush: [
+      [s.drift(DRIFT, SNOW), juniper, shrub],
+      [shrub, s.drift(DRIFT, SNOW), juniper, rowan],
+    ],
+    tuft: [
+      [
+        s.grass(STRAW, [0.92, 0.86, 0.66]),
+        s.cushion(DRIFT, SNOW, SNOW),
+        s.crystal(ICE, SNOW),
+      ],
+      [
+        s.grass(STRAW, [0.92, 0.86, 0.66]),
+        s.cushion(DRIFT, SNOW, BERRY),
+        s.drift(DRIFT, SNOW),
+      ],
+    ],
+    rock: [
+      [s.boulder(GRANITE, SNOW), s.slab(GRANITE, SNOW)],
+      [s.boulder(GRANITE, SNOW), s.slab(GRANITE, FROST)],
+    ],
+    landmarks: [
+      [
+        s.igloo(SNOW, DRIFT, RED),
+        s.snowman(SNOW, RED, [0.12, 0.12, 0.16]),
+        s.cairn([GRANITE, SNOW]),
+        s.igloo(SNOW, DRIFT, [1, 0.8, 0.1]),
+        s.snowfield(GRANITE),
+        s.waterfall(GRANITE, SNOW, ICE),
+        s.kicksled(RED),
+        s.boulders(GRANITE, SNOW, true),
+      ],
+      [
+        s.igloo(SNOW, DRIFT, [0.1, 0.5, 0.95]),
+        s.cabin(RED, SNOW, WHITE, SNOW),
+        s.snowman(SNOW, [0.1, 0.5, 0.95], RED),
+        s.logs([0.5, 0.34, 0.24]),
+        s.moose([0.5, 0.42, 0.36], [0.9, 0.84, 0.72]), // a reindeer
+        s.kicksled([0.2, 0.5, 0.3]),
+        s.igloo(SNOW, DRIFT, RED),
+        s.waterfall(GRANITE, SNOW, ICE),
+      ],
+    ],
+    festive: {
+      flag: [[0.86, 0.08, 0.16], WHITE, [0.06, 0.16, 0.5]],
+      // Bright puffy jackets.
+      shirts: [RED, [0.1, 0.5, 0.95], [1, 0.8, 0.1], [0.15, 0.7, 0.35], [
+        0.95,
+        0.4,
+        0.7,
+      ]],
+      fence: [0.5, 0.34, 0.24],
+      cold: true,
+    },
+    pole: s.pole(RED, WHITE, RED, WHITE, RED, WHITE),
+  };
+};
+
+export const SCENERY: readonly Scenery[] = [
+  fjell(),
+  autumn(),
+  storybook(),
+  winter(),
+];
+
+/** Which styles (indices in SCENERY) belong to each theme; the first is default. */
+export const THEME_STYLES: Readonly<Record<Theme, readonly number[]>> = {
+  summer: [0, 1, 2],
+  winter: [3],
+};

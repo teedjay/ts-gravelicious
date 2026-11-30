@@ -29,6 +29,9 @@ Desktop keyboard. No gears.
 | M     | Mute or unmute the music                      |
 | R     | Restart, same seed **(Proposed)**             |
 
+Cheats, for testing: **C** in a ride jumps to 250 m before the finish, and
+**F1**, **F2** in the menu start that level directly.
+
 ## Speed, effort and energy (Proposed)
 
 Slope and surface set the basic speed. Pedaling adds to it.
@@ -86,6 +89,22 @@ About two minutes and roughly 3 km, always from start to finish.
 - Tests check these rules over many seeds.
 
 The first level has a fixed seed. Other seeds can be chosen later.
+
+### Levels and themes
+
+Every level follows the same rules, with its own valley and its own theme. After
+a finish, Fire moves on to the next level; after the last, level 1 comes again
+with a new seed. Start Game always begins at level 1.
+
+| Level | Theme  | Looks and hazards                                                  |
+| ----- | ------ | ------------------------------------------------------------------ |
+| 1     | Summer | Keys 1-3 pick summer, autumn or candy colors; water and mud        |
+| 2     | Winter | Snow-laden trees, igloos, winter animals and clothes; snow and ice |
+
+In winter, loose snow splashes onto the screen like water, ice makes the bike
+slide and lose speed, and a little snow falls on the single tracks. Animals have
+winter kinds: a reindeer for the moose, a snowy owl, a polar bear, a mountain
+hare, and huskies for the dogs.
 
 ## Look
 

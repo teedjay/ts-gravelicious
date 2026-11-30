@@ -64,9 +64,13 @@ export const ALL_FEATURES: Features = {
   dogs: true,
 };
 
-/** Water or mud on the gravel: an ellipse along it, never its whole width. */
+/**
+ * Something lying on the gravel: an ellipse along it, never its whole width.
+ * Water and loose snow splash; mud drags and spills the BlueCow; on ice the
+ * bike slides and loses speed. Summer has water and mud, winter snow and ice.
+ */
 export interface Patch {
-  readonly kind: "water" | "mud";
+  readonly kind: "water" | "mud" | "snow" | "ice";
   readonly p: number;
   readonly lateral: number; // meters right of the gravel's center
   readonly halfLength: number; // along the road
@@ -105,7 +109,21 @@ export interface Road {
   headingAt(p: number): number;
 }
 
+/** The look and weather of a level. */
+export type Theme = "summer" | "winter";
+
+/** The levels in the order they are played; level n is LEVELS[n - 1]. */
+export const LEVELS: readonly {
+  readonly name: string;
+  readonly theme: Theme;
+}[] = [
+  { name: "Level 1", theme: "summer" },
+  { name: "Level 2", theme: "winter" },
+];
+
 export interface Level {
+  readonly number: number; // 1-based, in LEVELS
+  readonly theme: Theme;
   readonly length: number; // the finish is at p = length, the start at p = 0
   readonly from: number; // first and last p with terrain
   readonly to: number;
@@ -154,6 +172,7 @@ export interface Camera {
 export interface FrameState {
   readonly time: number; // seconds on a clock that never stops, for animation
   readonly shade: number; // 0 open .. 1 deep forest
+  readonly winter: number; // 0 summer light .. 1 cold winter light and sky
   readonly camera: Camera;
   /**
    * One per mesh, in this order: world, shadow, bike, crank, rear and front
@@ -165,6 +184,7 @@ export interface FrameState {
   readonly poses: readonly Pose[];
 }
 
+/** In winter: powder snow, packed snow, loose snow and ice chips. */
 export const DUSTS = ["gravel", "dirt", "water", "mud"] as const;
 export const DUST_COUNT = 100; // per kind of dust
 export const RUNNER_COUNT = 80;

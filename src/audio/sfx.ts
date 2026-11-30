@@ -382,6 +382,42 @@ export function playSquelch(bus: AudioBus): void {
   suck.connect(envelope(context, out, now + 0.25, 0.01, 0.04, 0.1, 0.5));
 }
 
+/** Ploughing into loose snow: a soft, crunchy whump and a powdery hiss. */
+export function playPoof(bus: AudioBus, strength: number): void {
+  const { context } = bus;
+  const now = context.currentTime;
+  const out = place(bus, 0, 0.5 + 0.5 * strength);
+  const whump = hiss(context, now, 0.35, "lowpass", 600, 2);
+  whump.frequency.exponentialRampToValueAtTime(160, now + 0.3);
+  whump.connect(envelope(context, out, now, 0.005, 0.04, 0.3, 1));
+  const powder = hiss(context, now + 0.03, 0.8, "bandpass", 5000, 0.7);
+  powder.frequency.exponentialRampToValueAtTime(2500, now + 0.8);
+  powder.connect(envelope(context, out, now + 0.03, 0.03, 0.15, 0.6, 0.35));
+  // The crunch of packed crystals giving way.
+  for (let i = 0; i < 6; i++) {
+    const at = now + i * 0.025 + Math.random() * 0.02;
+    hiss(context, at, 0.03, "bandpass", 1800 + Math.random() * 1500, 4)
+      .connect(envelope(context, out, at, 0.001, 0.005, 0.03, 0.6));
+  }
+}
+
+/** Sliding onto ice: a sharp crack and the scrape of a skidding tire. */
+export function playIce(bus: AudioBus): void {
+  const { context } = bus;
+  const now = context.currentTime;
+  const out = place(bus, 0, 0.7);
+  const crack = hiss(context, now, 0.08, "highpass", 2500);
+  crack.connect(envelope(context, out, now, 0.001, 0.01, 0.07, 1));
+  const ring = oscillator(context, "triangle", now, 0.4, [[0, 1900], [
+    0.4,
+    1100,
+  ]]);
+  ring.connect(envelope(context, out, now, 0.002, 0.02, 0.35, 0.12));
+  const scrape = hiss(context, now + 0.03, 0.7, "bandpass", 3200, 6);
+  scrape.frequency.linearRampToValueAtTime(2200, now + 0.7);
+  scrape.connect(envelope(context, out, now + 0.03, 0.05, 0.3, 0.35, 0.45));
+}
+
 /**
  * The BlueCow turbo: a whoosh that surges and swirls for as long as the turbo
  * lasts. Returns a function that fades it out.

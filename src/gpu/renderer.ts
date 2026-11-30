@@ -193,6 +193,7 @@ export async function createRenderer(
         object.uniforms[33] = camera.y;
         object.uniforms[34] = camera.z;
         object.uniforms[35] = state.shade;
+        object.uniforms[39] = state.winter; // right.w
         object.uniforms[47] = state.time; // every mesh animates, not just the world
       }
       // The sky draws with the first object's uniforms. The rows of the view

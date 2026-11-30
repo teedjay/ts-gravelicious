@@ -7,6 +7,7 @@ export interface Festive {
   readonly flag: readonly [Vec3, Vec3, Vec3];
   readonly shirts: readonly Vec3[];
   readonly fence: Vec3;
+  readonly cold?: boolean; // dressed for winter
 }
 
 const SKINS: readonly Vec3[] = [
@@ -27,6 +28,7 @@ const DOGS: readonly Vec3[] = [
 ];
 const TROUSERS: readonly Vec3[] = [[0.16, 0.24, 0.5], [0.3, 0.28, 0.34]];
 const STEEL: Vec3 = [0.75, 0.78, 0.84];
+const WOOL: Vec3 = [1, 1, 1];
 const HEAD = [0.5, 0, 1, 0.3, 1, 0.7, 0, 1];
 
 const pick = <T>(list: readonly T[], t: number): T =>
@@ -63,10 +65,24 @@ export function drawPerson(
     const x = side * 0.06 * h;
     b.beam(place(x, 0, 0), place(x, 0.46 * h, 0), 0.1 * h, trousers);
   }
-  b.beam(place(0, 0.44 * h, 0), place(0, 0.8 * h, 0), 0.22 * h, shirt);
+  const cold = style.cold === true;
+  // In winter: a puffy jacket, a scarf, and a bobble hat.
+  b.beam(
+    place(0, 0.44 * h, 0),
+    place(0, 0.8 * h, 0),
+    (cold ? 0.29 : 0.22) * h,
+    shirt,
+  );
   b.lathe(place(0, 0.81 * h, 0), HEAD, 0.09 * h, 0.2 * h, 6, skin);
-  const hat = pick(look < 0.3 ? style.shirts : HAIR, look * 5.1);
-  b.lathe(place(0, 0.93 * h, 0), HEAD, 0.1 * h, 0.1 * h, 6, hat);
+  const hat = cold
+    ? pick(style.shirts, look * 5.1 + 0.5)
+    : pick(look < 0.3 ? style.shirts : HAIR, look * 5.1);
+  if (cold) {
+    b.beam(place(0, 0.77 * h, 0), place(0, 0.83 * h, 0), 0.2 * h, hat);
+    b.lathe(place(0, 0.9 * h, 0), HEAD, 0.105 * h, 0.14 * h, 6, hat);
+    b.lathe(place(0, 1.02 * h, 0), HEAD, 0.05 * h, 0.07 * h, 5, WOOL);
+  } else b.lathe(place(0, 0.93 * h, 0), HEAD, 0.1 * h, 0.1 * h, 6, hat);
+  const hands = cold ? hat : skin; // mittens
   for (const side of [-1, 1]) {
     const shoulder = place(side * 0.14 * h, 0.76 * h, 0);
     if (!cheering) {
@@ -77,7 +93,7 @@ export function drawPerson(
     b.beam(shoulder, place(side * 0.22 * h, 0.95 * h, 0.04), 0.07 * h, shirt);
     b.move(packMotion(MOTION.cheer, 0.1, look));
     const hand = place(side * 0.24 * h, 1.16 * h, 0.05);
-    b.beam(place(side * 0.22 * h, 0.93 * h, 0.04), hand, 0.07 * h, skin);
+    b.beam(place(side * 0.22 * h, 0.93 * h, 0.04), hand, 0.07 * h, hands);
     if (side > 0 && look * 11 % 1 < 0.4) pennant(b, hand, look, style);
   }
   b.move(0);

@@ -9,7 +9,9 @@ import {
   type Input,
   LEG,
   type Level,
+  LEVELS,
   LOGO,
+  type Patch,
   type Pose,
   type Road,
   type Runner,
@@ -23,6 +25,7 @@ import { createLevel } from "../src/game/level.ts";
 import {
   advance,
   type Ride,
+  skipToFinish,
   startRide,
   TURBO_SECONDS,
 } from "../src/game/ride.ts";
@@ -38,6 +41,8 @@ const IDLE: Input = {
   jump: false,
 };
 const DT = 1 / 60;
+// Every level follows the same rules.
+const LEVEL_NUMBERS = LEVELS.map((_, i) => i + 1);
 // Clean rides avoid everything, so routes compare without animals or mud.
 const NO_FEATURES: Features = {
   animals: false,
@@ -105,53 +110,69 @@ Deno.test("the same seed gives the same level, another seed a different one", ()
 });
 
 Deno.test("roads stay forward, smooth and mostly downhill over many seeds", () => {
-  for (let seed = 0; seed < 100; seed++) {
-    const level = createLevel(seed);
-    const gravel = level.roads[0]!;
-    const heightAt = (p: number) => level.groundAt(gravel.xAt(p), p);
-    assert(heightAt(0) - heightAt(level.length) > 350, `Seed ${seed} too flat`);
-    for (const road of level.roads) {
-      const to = Math.min(road.to, level.length);
-      for (let p = Math.max(road.from, 0); p < to; p += 2) {
-        const heading = road.headingAt(p);
-        assert(Math.abs(heading) < 1.15, `Seed ${seed} turns back at ${p}`);
-        const bend = Math.abs(road.headingAt(p + 2) - heading) / 2 *
-          Math.cos(heading);
-        assert(
-          bend < 0.06,
-          `Seed ${seed} ${road.kind} too sharp at ${p}: ${bend}`,
-        );
+  for (const number of LEVEL_NUMBERS) {
+    for (let seed = 0; seed < 100; seed++) {
+      const level = createLevel(seed, ALL_FEATURES, number);
+      const gravel = level.roads[0]!;
+      const heightAt = (p: number) => level.groundAt(gravel.xAt(p), p);
+      assert(
+        heightAt(0) - heightAt(level.length) > 350,
+        `Level ${number} seed ${seed} too flat`,
+      );
+      for (const road of level.roads) {
+        const to = Math.min(road.to, level.length);
+        for (let p = Math.max(road.from, 0); p < to; p += 2) {
+          const heading = road.headingAt(p);
+          assert(
+            Math.abs(heading) < 1.15,
+            `Level ${number} seed ${seed} turns back at ${p}`,
+          );
+          const bend = Math.abs(road.headingAt(p + 2) - heading) / 2 *
+            Math.cos(heading);
+          assert(
+            bend < 0.06,
+            `Level ${number} seed ${seed} ${road.kind} too sharp at ${p}: ${bend}`,
+          );
+        }
       }
     }
   }
 });
 
 Deno.test("every track leaves the gravel and joins it again, apart in between", () => {
-  for (let seed = 0; seed < 100; seed++) {
-    const level = createLevel(seed);
-    const gravel = level.roads[0]!;
-    const tracks = level.roads.slice(1);
-    assert(new Set(tracks.map((t) => t.from)).size >= 4, `Seed ${seed}: forks`);
-    for (const track of tracks) {
-      assert(track.from > 50 && track.to < level.length - 50);
-      for (const p of [track.from, track.to]) {
-        assert(
-          Math.abs(track.xAt(p) - gravel.xAt(p)) < 1,
-          `Seed ${seed} at ${p}`,
-        );
-      }
-      const length = track.to - track.from;
-      const others = level.roads.filter((r) =>
-        r !== track && r.from <= track.from && r.to >= track.to
+  for (const number of LEVEL_NUMBERS) {
+    for (let seed = 0; seed < 100; seed++) {
+      const level = createLevel(seed, ALL_FEATURES, number);
+      const gravel = level.roads[0]!;
+      const tracks = level.roads.slice(1);
+      assert(
+        new Set(tracks.map((t) => t.from)).size >= 4,
+        `Level ${number} seed ${seed}: forks`,
       );
-      for (
-        let p = track.from + length * 0.3;
-        p < track.to - length * 0.3;
-        p += 2
-      ) {
-        for (const other of others) {
-          const gap = Math.abs(track.xAt(p) - other.xAt(p));
-          assert(gap > 8, `Seed ${seed}: ${gap} m between roads at ${p}`);
+      for (const track of tracks) {
+        assert(track.from > 50 && track.to < level.length - 50);
+        for (const p of [track.from, track.to]) {
+          assert(
+            Math.abs(track.xAt(p) - gravel.xAt(p)) < 1,
+            `Level ${number} seed ${seed} at ${p}`,
+          );
+        }
+        const length = track.to - track.from;
+        const others = level.roads.filter((r) =>
+          r !== track && r.from <= track.from && r.to >= track.to
+        );
+        for (
+          let p = track.from + length * 0.3;
+          p < track.to - length * 0.3;
+          p += 2
+        ) {
+          for (const other of others) {
+            const gap = Math.abs(track.xAt(p) - other.xAt(p));
+            assert(
+              gap > 8,
+              `Level ${number} seed ${seed}: ${gap} m between roads at ${p}`,
+            );
+          }
         }
       }
     }
@@ -159,46 +180,59 @@ Deno.test("every track leaves the gravel and joins it again, apart in between", 
 });
 
 Deno.test("nothing grows where a bike can ride, and forest walls line the tracks", () => {
-  for (let seed = 0; seed < 10; seed++) {
-    const level = createLevel(seed);
-    const trees = level.props.filter((prop) => prop.kind === "tree");
-    const people = level.props.filter((prop) =>
-      ["fan", "family", "flag", "fence"].includes(prop.kind)
-    );
-    assert(people.length > 100, `Seed ${seed}: only ${people.length} people`);
-    for (const { x, p } of [...trees, ...people]) {
-      const road = level.boundingRoad(x, p);
-      const d = Math.abs(x - road.xAt(p)) * Math.cos(road.headingAt(p));
-      assert(
-        d > road.halfWidth + road.verge + 0.3,
-        `Seed ${seed}: blocked at ${p}`,
+  for (const number of LEVEL_NUMBERS) {
+    for (let seed = 0; seed < 10; seed++) {
+      const level = createLevel(seed, ALL_FEATURES, number);
+      const trees = level.props.filter((prop) => prop.kind === "tree");
+      const people = level.props.filter((prop) =>
+        ["fan", "family", "flag", "fence"].includes(prop.kind)
       );
-    }
-    for (const track of level.roads.slice(1)) {
-      if (track.from < level.length * 0.35) continue;
-      const length = track.to - track.from;
-      const from = track.from + length * 0.35, to = track.to - length * 0.35;
-      for (const side of [-1, 1]) {
-        const wall = trees.filter(({ x, p }) => {
-          const d = (x - track.xAt(p)) * side;
-          return p > from && p < to && d > 0 && d < 9;
-        });
-        assert(wall.length > (to - from) * 0.9, `Seed ${seed}: thin forest`);
+      assert(
+        people.length > 100,
+        `Level ${number} seed ${seed}: only ${people.length} people`,
+      );
+      for (const { x, p } of [...trees, ...people]) {
+        const road = level.boundingRoad(x, p);
+        const d = Math.abs(x - road.xAt(p)) * Math.cos(road.headingAt(p));
+        assert(
+          d > road.halfWidth + road.verge + 0.3,
+          `Level ${number} seed ${seed}: blocked at ${p}`,
+        );
+      }
+      for (const track of level.roads.slice(1)) {
+        if (track.from < level.length * 0.35) continue;
+        const length = track.to - track.from;
+        const from = track.from + length * 0.35, to = track.to - length * 0.35;
+        for (const side of [-1, 1]) {
+          const wall = trees.filter(({ x, p }) => {
+            const d = (x - track.xAt(p)) * side;
+            return p > from && p < to && d > 0 && d < 9;
+          });
+          assert(
+            wall.length > (to - from) * 0.9,
+            `Level ${number} seed ${seed}: thin forest`,
+          );
+        }
       }
     }
   }
 });
 
 Deno.test("the ground has no cliffs where a bike can ride", () => {
-  for (let seed = 0; seed < 10; seed++) {
-    const level = createLevel(seed);
-    for (let p = 0; p < level.length; p += 3) {
-      const center = level.roads[0]!.xAt(p);
-      for (let x = center - 50; x < center + 50; x += 0.5) {
-        const step = Math.abs(
-          level.groundAt(x + 0.01, p) - level.groundAt(x, p),
-        );
-        assert(step < 0.02, `Seed ${seed}: step of ${step} at ${x}, ${p}`);
+  for (const number of LEVEL_NUMBERS) {
+    for (let seed = 0; seed < 10; seed++) {
+      const level = createLevel(seed, ALL_FEATURES, number);
+      for (let p = 0; p < level.length; p += 3) {
+        const center = level.roads[0]!.xAt(p);
+        for (let x = center - 50; x < center + 50; x += 0.5) {
+          const step = Math.abs(
+            level.groundAt(x + 0.01, p) - level.groundAt(x, p),
+          );
+          assert(
+            step < 0.02,
+            `Level ${number} seed ${seed}: step of ${step} at ${x}, ${p}`,
+          );
+        }
       }
     }
   }
@@ -210,30 +244,49 @@ Deno.test("every choice of routes reaches the finish in about two minutes", () =
     (tracks: Road[]) => tracks[0]!,
     (tracks: Road[]) => tracks[tracks.length - 1]!,
   ];
-  for (let seed = 1; seed <= 20; seed++) {
-    // The route itself; the autopilot cannot dodge animals or hold a turbo.
-    const level = createLevel(seed, NO_FEATURES);
-    for (const pick of choices) {
-      const { ride, air, off, onTrack } = finish(level, pick);
-      assert(ride.finished, `Seed ${seed} stuck at ${ride.p}`);
-      assert(ride.time > 80 && ride.time < 160, `Seed ${seed}: ${ride.time} s`);
-      assert(ride.landings >= 5, `Seed ${seed}: ${ride.landings} landings`);
-      assert(air > 2, `Seed ${seed}: ${air} s of air`);
-      assert(off < 12, `Seed ${seed}: ${off} s off the road`);
-      assert(!pick || onTrack > 25, `Seed ${seed}: ${onTrack} s on tracks`);
+  for (const number of LEVEL_NUMBERS) {
+    for (let seed = 1; seed <= 20; seed++) {
+      // The route itself; the autopilot cannot dodge animals or hold a turbo.
+      const level = createLevel(seed, NO_FEATURES, number);
+      for (const pick of choices) {
+        const { ride, air, off, onTrack } = finish(level, pick);
+        assert(
+          ride.finished,
+          `Level ${number} seed ${seed} stuck at ${ride.p}`,
+        );
+        assert(
+          ride.time > 80 && ride.time < 160,
+          `Level ${number} seed ${seed}: ${ride.time} s`,
+        );
+        assert(
+          ride.landings >= 5,
+          `Level ${number} seed ${seed}: ${ride.landings} landings`,
+        );
+        assert(air > 2, `Level ${number} seed ${seed}: ${air} s of air`);
+        assert(off < 12, `Level ${number} seed ${seed}: ${off} s off the road`);
+        assert(
+          !pick || onTrack > 25,
+          `Level ${number} seed ${seed}: ${onTrack} s on tracks`,
+        );
+      }
     }
   }
 });
 
 Deno.test("tracks are faster than gravel when ridden cleanly", () => {
-  let saved = 0;
-  for (let seed = 1; seed <= 10; seed++) {
-    const level = { ...createLevel(seed, NO_FEATURES), obstacles: [] };
-    const gravel = finish(level).ride.time;
-    const track = finish(level, (tracks) => tracks[0]!).ride.time;
-    saved += gravel - track;
+  for (const number of LEVEL_NUMBERS) {
+    let saved = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const level = {
+        ...createLevel(seed, NO_FEATURES, number),
+        obstacles: [],
+      };
+      const gravel = finish(level).ride.time;
+      const track = finish(level, (tracks) => tracks[0]!).ride.time;
+      saved += gravel - track;
+    }
+    assert(saved / 10 > 4, `Level ${number}: only ${saved / 10} s faster`);
   }
-  assert(saved / 10 > 4, `Only ${saved / 10} s faster on average`);
 });
 
 // Lines that together ride almost every route without touching its edge.
@@ -352,48 +405,53 @@ function flawless(
 // is timed from p = from to p = to.
 Deno.test("a flawless ride through every track beats one on the gravel beside it", () => {
   const failures: string[] = [];
-  for (let seed = 1; seed <= 40; seed++) {
-    // Without rocks, which a flawless rider never hits.
-    const level: Level = {
-      ...createLevel(seed, NO_FEATURES),
-      obstacles: [],
-    };
-    const gravel = level.roads[0]!;
-    const tracks = level.roads.slice(1);
-    let ride = startRide(level);
-    for (const from of new Set(tracks.map((t) => t.from))) {
-      // Both rides leave from the same state, before the fork.
-      while (ride.p < from - 30) {
-        ride = advance(
-          ride,
-          autopilot(ride, level, undefined, CLEAN_LINES[0]),
-          level,
-          DT,
-        );
-      }
-      const forkOf = tracks.find((t) => t.from === from)!;
-      const onGravel = flawless(ride, level, gravel, forkOf);
-      for (const track of tracks.filter((t) => t.from === from)) {
-        const onTrack = flawless(ride, level, track, track);
-        const where = `Seed ${seed}, fork p ${from.toFixed(0)}..${
-          track.to.toFixed(0)
-        }, slot ${track.slot}`;
-        for (
-          const [name, r] of [["Gravel", onGravel], ["Track", onTrack]] as const
-        ) {
-          if (r.seconds === Infinity) {
+  for (const number of LEVEL_NUMBERS) {
+    for (let seed = 1; seed <= 40; seed++) {
+      // Without rocks, which a flawless rider never hits.
+      const level: Level = {
+        ...createLevel(seed, NO_FEATURES, number),
+        obstacles: [],
+      };
+      const gravel = level.roads[0]!;
+      const tracks = level.roads.slice(1);
+      let ride = startRide(level);
+      for (const from of new Set(tracks.map((t) => t.from))) {
+        // Both rides leave from the same state, before the fork.
+        while (ride.p < from - 30) {
+          ride = advance(
+            ride,
+            autopilot(ride, level, undefined, CLEAN_LINES[0]),
+            level,
+            DT,
+          );
+        }
+        const forkOf = tracks.find((t) => t.from === from)!;
+        const onGravel = flawless(ride, level, gravel, forkOf);
+        for (const track of tracks.filter((t) => t.from === from)) {
+          const onTrack = flawless(ride, level, track, track);
+          const where = `Level ${number} seed ${seed}, fork p ${
+            from.toFixed(0)
+          }..${track.to.toFixed(0)}, slot ${track.slot}`;
+          for (
+            const [name, r] of [["Gravel", onGravel], [
+              "Track",
+              onTrack,
+            ]] as const
+          ) {
+            if (r.seconds === Infinity) {
+              failures.push(
+                `${where}: ${name} never ridden flawlessly (${r.flaw})`,
+              );
+            }
+          }
+          const both = Number.isFinite(onTrack.seconds + onGravel.seconds);
+          if (both && !(onTrack.seconds < onGravel.seconds)) {
             failures.push(
-              `${where}: ${name} never ridden flawlessly (${r.flaw})`,
+              `${where}: track ${onTrack.seconds.toFixed(2)} s, gravel ${
+                onGravel.seconds.toFixed(2)
+              } s`,
             );
           }
-        }
-        const both = Number.isFinite(onTrack.seconds + onGravel.seconds);
-        if (both && !(onTrack.seconds < onGravel.seconds)) {
-          failures.push(
-            `${where}: track ${onTrack.seconds.toFixed(2)} s, gravel ${
-              onGravel.seconds.toFixed(2)
-            } s`,
-          );
         }
       }
     }
@@ -687,22 +745,24 @@ Deno.test("features add content without changing the rest of the level", () => {
 });
 
 Deno.test("water and mud always leave room to pass", () => {
-  for (let seed = 1; seed <= 30; seed++) {
-    const level = createLevel(seed);
-    const half = level.roads[0]!.halfWidth;
-    for (const patch of level.patches) {
-      const left = patch.lateral - patch.halfWidth + half;
-      const right = half - (patch.lateral + patch.halfWidth);
-      assert(
-        Math.max(left, right) > 1.8,
-        `Seed ${seed}: blocked at ${patch.p}`,
-      );
+  for (const number of LEVEL_NUMBERS) {
+    for (let seed = 1; seed <= 30; seed++) {
+      const level = createLevel(seed, ALL_FEATURES, number);
+      const half = level.roads[0]!.halfWidth;
+      for (const patch of level.patches) {
+        const left = patch.lateral - patch.halfWidth + half;
+        const right = half - (patch.lateral + patch.halfWidth);
+        assert(
+          Math.max(left, right) > 1.8,
+          `Level ${number} seed ${seed}: blocked at ${patch.p}`,
+        );
+      }
     }
   }
 });
 
 /** A level with nothing but one patch or runner where the rider will be. */
-function trap(add: "water" | "mud" | Runner["kind"]): Level {
+function trap(add: Patch["kind"] | Runner["kind"]): Level {
   const plain = { ...createLevel(1, NO_FEATURES), obstacles: [] };
   const passed = run(startRide(plain), plain, { ...IDLE, hard: true }, 6);
   const gravel = plain.roads[0]!;
@@ -710,7 +770,7 @@ function trap(add: "water" | "mud" | Runner["kind"]): Level {
   // Where the rider crosses p, measured on a clean run.
   let ride = startRide(plain);
   while (ride.p < p) ride = advance(ride, { ...IDLE, hard: true }, plain, DT);
-  if (add === "water" || add === "mud") {
+  if (add === "water" || add === "mud" || add === "snow" || add === "ice") {
     const lateral = (ride.x - gravel.xAt(p)) * Math.cos(gravel.headingAt(p));
     return {
       ...plain,
@@ -996,32 +1056,42 @@ Deno.test("rabbits hop, owls swoop and fans face the rider", () => {
 });
 
 Deno.test("BlueCow fans: a bonus after the first shortcut, the rest later", () => {
-  for (let seed = 1; seed <= 20; seed++) {
-    const level = createLevel(seed);
-    const fans = level.runners.filter((r) => r.kind === "fan");
-    const first = Math.min(
-      ...level.roads.filter((r) => r.kind === "track").map((r) => r.from),
-    );
-    const shortcut = level.roads.find((r) => r.from === first)!;
-    const early = fans.filter((fan) => fan.p < level.length / 4);
-    assert(early.length <= 1, `Seed ${seed}: ${early.length} early fans`);
-    for (const fan of early) {
-      assert(fan.p > shortcut.to, `Seed ${seed}: a fan before the shortcut`);
+  for (const number of LEVEL_NUMBERS) {
+    for (let seed = 1; seed <= 20; seed++) {
+      const level = createLevel(seed, ALL_FEATURES, number);
+      const fans = level.runners.filter((r) => r.kind === "fan");
+      const first = Math.min(
+        ...level.roads.filter((r) => r.kind === "track").map((r) => r.from),
+      );
+      const shortcut = level.roads.find((r) => r.from === first)!;
+      const early = fans.filter((fan) => fan.p < level.length / 4);
+      assert(
+        early.length <= 1,
+        `Level ${number} seed ${seed}: ${early.length} early fans`,
+      );
+      for (const fan of early) {
+        assert(
+          fan.p > shortcut.to,
+          `Level ${number} seed ${seed}: a fan before the shortcut`,
+        );
+      }
+      assert(fans.every((fan) => fan.back), "Fans only step out and back");
     }
-    assert(fans.every((fan) => fan.back), "Fans only step out and back");
   }
 });
 
 Deno.test("no rocks lie on the gravel by a fan", () => {
-  for (let seed = 1; seed <= 20; seed++) {
-    const level = createLevel(seed);
-    for (const fan of level.runners.filter((r) => r.kind === "fan")) {
-      for (const rock of level.obstacles) {
-        const gravel = level.nearestRoad(rock.x, rock.p).kind === "gravel";
-        assert(
-          !gravel || Math.abs(rock.p - fan.p) >= 20,
-          `Seed ${seed}: a rock at ${rock.p} by the fan at ${fan.p}`,
-        );
+  for (const number of LEVEL_NUMBERS) {
+    for (let seed = 1; seed <= 20; seed++) {
+      const level = createLevel(seed, ALL_FEATURES, number);
+      for (const fan of level.runners.filter((r) => r.kind === "fan")) {
+        for (const rock of level.obstacles) {
+          const gravel = level.nearestRoad(rock.x, rock.p).kind === "gravel";
+          assert(
+            !gravel || Math.abs(rock.p - fan.p) >= 20,
+            `Level ${number} seed ${seed}: a rock at ${rock.p} by the fan at ${fan.p}`,
+          );
+        }
       }
     }
   }
@@ -1044,19 +1114,24 @@ Deno.test("GREAT RIDE flies in after the finish and keeps moving", () => {
 
 Deno.test("flags gather toward the finish; early ones become old trees", () => {
   let early = 0, earlyFlags = 0, late = 0, lateFlags = 0;
-  for (let seed = 1; seed <= 10; seed++) {
-    const level = createLevel(seed);
-    for (const prop of level.props) {
-      if (prop.kind !== "flag" && prop.kind !== "snag") continue;
-      const flag = prop.kind === "flag";
-      if (prop.p >= level.length - 300) {
-        assert(flag, `Seed ${seed}: a tree in the last stretch at ${prop.p}`);
-      } else if (prop.p < level.length / 3) {
-        early++;
-        if (flag) earlyFlags++;
-      } else if (prop.p > level.length * 2 / 3) {
-        late++;
-        if (flag) lateFlags++;
+  for (const number of LEVEL_NUMBERS) {
+    for (let seed = 1; seed <= 10; seed++) {
+      const level = createLevel(seed, ALL_FEATURES, number);
+      for (const prop of level.props) {
+        if (prop.kind !== "flag" && prop.kind !== "snag") continue;
+        const flag = prop.kind === "flag";
+        if (prop.p >= level.length - 300) {
+          assert(
+            flag,
+            `Level ${number} seed ${seed}: a tree in the last stretch at ${prop.p}`,
+          );
+        } else if (prop.p < level.length / 3) {
+          early++;
+          if (flag) earlyFlags++;
+        } else if (prop.p > level.length * 2 / 3) {
+          late++;
+          if (flag) lateFlags++;
+        }
       }
     }
   }
@@ -1066,4 +1141,85 @@ Deno.test("flags gather toward the finish; early ones become old trees", () => {
     `${earlyFlags} of ${early} early flags kept`,
   );
   assert(lateFlags / late > 0.6, `${lateFlags} of ${late} late flags kept`);
+});
+
+Deno.test("level 1 is summer with water and mud, level 2 winter with snow and ice", () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const summer = createLevel(seed, ALL_FEATURES, 1);
+    const winter = createLevel(seed, ALL_FEATURES, 2);
+    assert(summer.number === 1 && summer.theme === "summer");
+    assert(winter.number === 2 && winter.theme === "winter");
+    const kinds = (level: Level) => new Set(level.patches.map((p) => p.kind));
+    assert([...kinds(summer)].every((k) => k === "water" || k === "mud"));
+    assert(kinds(winter).has("snow") && kinds(winter).has("ice"));
+    assert(kinds(winter).size === 2, `Seed ${seed}: ${[...kinds(winter)]}`);
+    // Its own valley, not level 1 again.
+    const x = (level: Level) => level.roads[0]!.xAt(1500);
+    assert(x(summer) !== x(winter), `Seed ${seed}: the same valley`);
+    // Water switches loose snow off, and mud ice.
+    const dry = createLevel(seed, { ...ALL_FEATURES, water: false }, 2);
+    assert(dry.patches.every((p) => p.kind === "ice"));
+    const hard = createLevel(seed, { ...ALL_FEATURES, mud: false }, 2);
+    assert(hard.patches.every((p) => p.kind === "snow"));
+  }
+});
+
+Deno.test("ice slides and slows the bike, loose snow only splashes", () => {
+  const cross = (level: Level, steer: boolean) => {
+    let ride = startRide(level), iced = false, snowed = false, slide = 0;
+    for (let t = 0; t < 6; t += DT) {
+      const input = { ...IDLE, hard: true, right: steer && ride.ice };
+      ride = advance(ride, input, level, DT);
+      iced ||= ride.ice;
+      snowed ||= ride.water;
+      if (ride.ice) {
+        slide = Math.max(slide, Math.abs(ride.heading - ride.course));
+      }
+    }
+    return { speed: ride.speed, iced, snowed, slide };
+  };
+  const plain = cross({ ...createLevel(1, NO_FEATURES), obstacles: [] }, false);
+  const snow = cross(trap("snow"), false);
+  const ice = cross(trap("ice"), false);
+  assert(snow.snowed && !snow.iced && ice.iced && !plain.iced);
+  assert(Math.abs(snow.speed - plain.speed) < 0.01, "Snow slowed the bike");
+  assert(ice.speed < plain.speed * 0.97, `Ice did not slow: ${ice.speed}`);
+  // Steering on ice turns the bike, but it keeps sliding the old way.
+  const steered = cross(trap("ice"), true);
+  assert(steered.slide > 0.05, `No slide on ice: ${steered.slide}`);
+});
+
+Deno.test("BlueCow fans wait on the gravel, never on a single track", () => {
+  for (const number of LEVEL_NUMBERS) {
+    for (let seed = 1; seed <= 20; seed++) {
+      const level = createLevel(seed, ALL_FEATURES, number);
+      for (const fan of level.runners.filter((r) => r.kind === "fan")) {
+        for (const x of [fan.from, fan.to]) {
+          const road = level.nearestRoad(x, fan.p);
+          assert(
+            road.kind === "gravel",
+            `Level ${number} seed ${seed}: a fan by a track at ${fan.p}`,
+          );
+        }
+      }
+    }
+  }
+});
+
+Deno.test("the C cheat jumps to 250 m before the finish, and the ride ends", () => {
+  for (const number of LEVEL_NUMBERS) {
+    const level = { ...createLevel(1, NO_FEATURES, number), obstacles: [] };
+    let ride = run(startRide(level), level, { ...IDLE, hard: true }, 3);
+    const time = ride.time;
+    ride = skipToFinish(ride, level);
+    assert(Math.abs(ride.p - (level.length - 250)) < 1e-9, `At ${ride.p}`);
+    assert(ride.time === time, "The clock jumped");
+    const gravel = level.roads[0]!;
+    assert(Math.abs(ride.x - gravel.xAt(ride.p)) < 1e-9, "Off the gravel");
+    for (let t = 0; t < 40 && !ride.finished; t += DT) {
+      ride = advance(ride, autopilot(ride, level), level, DT);
+    }
+    assert(ride.finished, `Level ${number}: stuck at ${ride.p}`);
+    assert(skipToFinish(ride, level) === ride, "Skipped after the finish");
+  }
 });

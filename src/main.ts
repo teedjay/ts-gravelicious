@@ -10,7 +10,7 @@ import {
 } from "./art/bike.ts";
 import { createLetters, createLogo } from "./art/logo.ts";
 import { createRunner } from "./art/runners.ts";
-import { createWorld, STYLES } from "./art/world.ts";
+import { createWorld, STYLES, THEME_STYLES } from "./art/world.ts";
 import { createAudioBus } from "./audio/bus.ts";
 import {
   type MusicPlayer,
@@ -22,8 +22,10 @@ import {
   type BrakeSound,
   playCall,
   playHit,
+  playIce,
   playJump,
   playLand,
+  playPoof,
   playSplash,
   playSquelch,
   playStruck,
@@ -40,17 +42,25 @@ import {
   type Features,
   type FrameState,
   type Level,
+  LEVELS,
   LOGO,
   type Mesh,
   type Runner,
   RUNNER_COUNT,
   STREAK_COUNT,
+  type Theme,
 } from "./contracts.ts";
 import { createFpsCounter } from "./game/fps.ts";
 import { createFramer } from "./game/frame.ts";
 import { progressOf } from "./game/runners.ts";
 import { createLevel } from "./game/level.ts";
-import { advance, type Ride, startRide, TURBO_SECONDS } from "./game/ride.ts";
+import {
+  advance,
+  type Ride,
+  skipToFinish,
+  startRide,
+  TURBO_SECONDS,
+} from "./game/ride.ts";
 import { createRenderer } from "./gpu/renderer.ts";
 
 const SEED = 1;
@@ -119,14 +129,17 @@ function startAudio(): void {
   }
 }
 
-function playEvents(before: Ride, after: Ride): void {
+function playEvents(before: Ride, after: Ride, theme: Theme): void {
   if (!audio) return;
   try {
     if (after.hits > before.hits) playHit(audio);
     if (after.water && !before.water) {
-      playSplash(audio, Math.min(1, after.speed / 25));
+      const strength = Math.min(1, after.speed / 25);
+      if (theme === "winter") playPoof(audio, strength);
+      else playSplash(audio, strength);
     }
     if (after.mud && !before.mud) playSquelch(audio);
+    if (after.ice && !before.ice) playIce(audio);
     if (after.jumps > before.jumps) playJump(audio);
     if (after.landings > before.landings) playLand(audio, after.impact);
   } catch (error) {
@@ -189,8 +202,8 @@ const features: { -readonly [K in keyof Features]: boolean } = {
 };
 const FEATURE_LABELS: readonly (readonly [keyof Features, string])[] = [
   ["animals", "Forest animals"],
-  ["water", "Water"],
-  ["mud", "Mud"],
+  ["water", "Water & snow"],
+  ["mud", "Mud & ice"],
   ["fans", "Crazy fans"],
   ["dogs", "Loose dogs"],
 ];
@@ -246,11 +259,11 @@ const SKIDS = ["SKRRRT!", "SCREEECH!", "SKIDDD!", "ERRRK!"];
 const SPARKS_PER_SECOND = 28;
 const DROP_MS = 1800;
 
-/** Water drops on the lens that run down and fade. */
-function splashScreen(): void {
+/** Water drops on the lens that run down and fade; or clumps of snow. */
+function splashScreen(snow: boolean): void {
   for (let i = 0; i < 14; i++) {
     const drop = document.createElement("div");
-    drop.className = "drop";
+    drop.className = snow ? "drop snow" : "drop";
     const size = 40 + Math.random() * 140;
     drop.style.width = drop.style.height = `${size}px`;
     drop.style.left = `${Math.random() * 100}%`;
@@ -262,10 +275,37 @@ function splashScreen(): void {
   }
 }
 
+const SNOWFLAKES = 60;
+
+/** Light snow that falls over the screen while the rider is in the forest. */
+function createSnowfall(): HTMLElement {
+  const snow = document.createElement("div");
+  snow.id = "snow";
+  for (let i = 0; i < SNOWFLAKES; i++) {
+    const flake = document.createElement("div");
+    flake.className = "flake";
+    const size = 3 + Math.random() * 5;
+    flake.style.width = flake.style.height = `${size}px`;
+    flake.style.left = `${Math.random() * 100}%`;
+    const seconds = 4 + Math.random() * 5;
+    flake.style.animationDuration = `${seconds}s`;
+    flake.style.animationDelay = `${-Math.random() * seconds}s`;
+    flake.style.setProperty("--sway", `${(Math.random() - 0.5) * 160}px`);
+    snow.append(flake);
+  }
+  document.body.append(snow);
+  return snow;
+}
+
 async function start(): Promise<void> {
   let seed = SEED;
-  let level = createLevel(seed, features);
-  let style = 0;
+  let number = 1; // the level, in LEVELS
+  let level = createLevel(seed, features, number);
+  // The chosen style of each theme, as an index in THEME_STYLES.
+  const looks: Record<Theme, number> = { summer: 0, winter: 0 };
+  const styleOf = (theme: Theme) => THEME_STYLES[theme][looks[theme]]!;
+  let style = styleOf(level.theme);
+  const snowfall = createSnowfall();
   const wheel = createWheel();
   // The order is defined by FrameState.poses.
   const renderer = await createRenderer(
@@ -294,9 +334,11 @@ async function start(): Promise<void> {
   const pauseBox = document.getElementById("pause")!;
   let hideStyle = 0;
 
-  /** The scenery's name shows for a moment after a change, then fades. */
+  /** The level and scenery show for a moment after a change, then fade. */
   function showStyle(): void {
-    styleLabel.textContent = STYLES[style]!;
+    styleLabel.textContent = `${LEVELS[number - 1]!.name} \u00B7 ${
+      STYLES[style]
+    }`;
     styleLabel.classList.add("shown");
     clearTimeout(hideStyle);
     hideStyle = setTimeout(() => styleLabel.classList.remove("shown"), 2500);
@@ -369,13 +411,33 @@ async function start(): Promise<void> {
     );
   }
 
+  /** Restyles the world, dust and runners. */
+  function setStyle(next: number): void {
+    style = next;
+    renderer.setMesh(0, createWorld(level, style));
+    dustMeshes(style).forEach((mesh, i) =>
+      renderer.setMesh(FIRST_DUST + i, mesh)
+    );
+    setRunnerMeshes();
+  }
+
   /** A new level with the chosen features; the ride starts over. */
   function rebuild(): void {
-    level = createLevel(seed, features);
+    level = createLevel(seed, features, number);
     frameOf = createFramer(level);
     ride = startRide(level);
-    renderer.setMesh(0, createWorld(level, style));
-    setRunnerMeshes();
+    setStyle(styleOf(level.theme));
+  }
+
+  /** Moves on to level `next`; the first level comes again with a new seed. */
+  function goTo(next: number): void {
+    if (next > LEVELS.length) {
+      next = 1;
+      seed++;
+    }
+    number = next;
+    rebuild();
+    showStyle();
   }
 
   // The start screen: a menu, and panels for music and features.
@@ -390,7 +452,7 @@ async function start(): Promise<void> {
   const chosen = { menu: 0, music: 0, features: 0 };
   const items: Record<keyof typeof panels, readonly Item[]> = {
     menu: [
-      { label: "Start Game", act: begin },
+      { label: "Start Game", act: () => begin() },
       {
         label: "Music",
         value: () => muted ? MUTED : SONGS[song]!.name,
@@ -484,8 +546,12 @@ async function start(): Promise<void> {
     draw();
   }
 
-  /** The logo and menu fade away; the clock starts with the first pedal stroke. */
-  function begin(): void {
+  /**
+   * The logo and menu fade away; the clock starts with the first pedal
+   * stroke. The game starts at level 1, or at any level as a cheat.
+   */
+  function begin(at = 1): void {
+    if (at !== number) goTo(at);
     screen = "ride";
     begun = performance.now();
     startScreen.classList.add("leaving");
@@ -793,11 +859,17 @@ async function start(): Promise<void> {
     previous = now;
     const before = ride;
     if (!paused) ride = advance(ride, input, level, Math.min(dt, 0.1));
-    playEvents(before, ride);
+    playEvents(before, ride, level.theme);
     if (ride.started && !before.started) player?.start(); // music with the ride
     if (ride.finished && !before.finished) celebrate(true);
     fire.hidden = !ride.finished || ride.afterFinish < FIRE_AFTER;
-    if (ride.water && !before.water) splashScreen();
+    if (ride.water && !before.water) splashScreen(level.theme === "winter");
+    // A little snow falls in the winter forest, on the single tracks.
+    snowfall.classList.toggle(
+      "falling",
+      level.theme === "winter" && screen === "ride" &&
+        level.nearestRoad(ride.x, ride.p).kind === "track",
+    );
     const title = screen === "ride"
       ? Math.max(0, 1 - (now - begun) / LOGO_EXIT_MS)
       : 1;
@@ -841,9 +913,20 @@ async function start(): Promise<void> {
       screen === "ride" && !paused && !fire.hidden && event.code === "Space"
     ) {
       event.preventDefault();
-      seed++;
-      rebuild();
+      goTo(number + 1);
       celebrate(false);
+      return;
+    }
+    // Cheats: F1, F2 and so on start that level from the menu, and C jumps
+    // to the last stretch before the finish.
+    const fn = /^F(\d)$/.exec(event.code);
+    if (fn && screen !== "ride" && LEVELS[Number(fn[1]) - 1]) {
+      event.preventDefault();
+      begin(Number(fn[1]));
+      return;
+    }
+    if (screen === "ride" && !paused && event.code === "KeyC") {
+      ride = skipToFinish(ride, level);
       return;
     }
     // In a ride, Esc pauses and resumes; while paused, Q quits to the menu.
@@ -862,14 +945,12 @@ async function start(): Promise<void> {
     }
     const key = screen === "ride" ? KEYS.get(event.code) : undefined;
     if (key) input[key] = true;
+    // 1-3 choose between the styles of the level's theme.
     const choice = Number(event.key) - 1;
-    if (choice !== style && STYLES[choice] !== undefined) {
-      style = choice;
-      renderer.setMesh(0, createWorld(level, style));
-      dustMeshes(style).forEach((mesh, i) =>
-        renderer.setMesh(FIRST_DUST + i, mesh)
-      );
-      setRunnerMeshes();
+    const styles = THEME_STYLES[level.theme];
+    if (choice !== looks[level.theme] && styles[choice] !== undefined) {
+      looks[level.theme] = choice;
+      setStyle(styles[choice]);
       showStyle();
     }
     if (event.code === "KeyR") {

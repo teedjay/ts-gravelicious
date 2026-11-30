@@ -44,8 +44,11 @@ function eyes(b: Builder, y: number, z: number, apart: number, size: number) {
 }
 
 /** Hops come from the game; the ears and tail twitch. */
-function rabbit(b: Builder, variant: number): void {
-  const fur = mix([0.6, 0.48, 0.38], [0.78, 0.74, 0.7], variant);
+function rabbit(b: Builder, variant: number, cold: boolean): void {
+  // In winter, a white mountain hare.
+  const fur = cold
+    ? mix([0.95, 0.96, 1], [0.86, 0.88, 0.94], variant)
+    : mix([0.6, 0.48, 0.38], [0.78, 0.74, 0.7], variant);
   b.beam([0, 0.22, 0.14], [0, 0.26, -0.1], 0.3, fur);
   b.beam([0, 0.3, -0.12], [0, 0.36, -0.3], 0.2, fur);
   b.beam([0, 0.26, 0.24], [0, 0.3, 0.3], 0.12, WHITE);
@@ -61,17 +64,26 @@ function rabbit(b: Builder, variant: number): void {
       [x, 0.42, -0.18],
       [x * 1.6, 0.68, -0.14],
       0.06,
-      fur,
+      cold ? mix(fur, BLACK, 0.3) : fur, // dark-tipped ears in winter
       packMotion(MOTION.wag, 0.05, variant + x),
     );
   }
 }
 
-function bear(b: Builder, variant: number): void {
-  const fur = mix([0.55, 0.34, 0.17], [0.42, 0.27, 0.15], variant);
+function bear(b: Builder, variant: number, cold: boolean): void {
+  // In winter, a polar bear: creamy white, with a longer neck.
+  const fur = cold
+    ? mix([0.98, 0.96, 0.88], [0.92, 0.9, 0.8], variant)
+    : mix([0.55, 0.34, 0.17], [0.42, 0.27, 0.15], variant);
+  if (cold) b.beam([0, 0.9, -0.3], [0, 0.95, -0.6], 0.6, fur);
   b.beam([0, 0.75, 0.5], [0, 0.85, -0.45], 1, fur);
   b.beam([0, 0.95, -0.5], [0, 0.95, -0.95], 0.55, fur);
-  b.beam([0, 0.88, -0.95], [0, 0.86, -1.15], 0.26, mix(fur, WHITE, 0.4));
+  b.beam(
+    [0, 0.88, -0.95],
+    [0, 0.86, -1.15],
+    0.26,
+    cold ? fur : mix(fur, WHITE, 0.4),
+  );
   b.beam([0, 0.92, -1.15], [0, 0.92, -1.18], 0.09, NOSE);
   for (const x of [-0.2, 0.2]) {
     b.beam([x, 1.2, -0.7], [x, 1.32, -0.7], 0.14, fur);
@@ -80,7 +92,8 @@ function bear(b: Builder, variant: number): void {
   eyes(b, 1.06, -0.96, 0.12, 0.06);
 }
 
-function moose(b: Builder, variant: number): void {
+function moose(b: Builder, variant: number, cold: boolean): void {
+  if (cold) return reindeer(b, variant);
   const coat = mix([0.32, 0.21, 0.13], [0.42, 0.3, 0.2], variant);
   const antler: Vec3 = [0.86, 0.76, 0.56];
   b.beam([0, 1.45, 0.6], [0, 1.6, -0.6], 0.85, coat);
@@ -96,10 +109,52 @@ function moose(b: Builder, variant: number): void {
   eyes(b, 1.92, -1.05, 0.14, 0.06);
 }
 
+/** A reindeer: grey-brown, with a white mane and tall branching antlers. */
+function reindeer(b: Builder, variant: number): void {
+  const coat = mix([0.5, 0.42, 0.36], [0.4, 0.33, 0.28], variant);
+  const pale: Vec3 = [0.94, 0.92, 0.88];
+  const antler: Vec3 = [0.88, 0.8, 0.64];
+  b.beam([0, 1.25, 0.55], [0, 1.35, -0.55], 0.75, coat);
+  b.beam([0, 1.3, 0.6], [0, 1.32, 0.66], 0.5, pale); // the white rump
+  b.beam([0, 1.45, -0.55], [0, 1.75, -0.8], 0.36, coat);
+  b.beam([0, 1.3, -0.6], [0, 1.55, -0.75], 0.32, pale); // the mane
+  b.beam([0, 1.78, -0.8], [0, 1.62, -1.15], 0.26, coat);
+  b.beam([0, 1.6, -1.15], [0, 1.58, -1.2], 0.12, mix(coat, BLACK, 0.5));
+  for (const side of [-1, 1]) {
+    const x = side * 0.1;
+    // Each antler sweeps back and up, with tines forward.
+    b.beam([x, 1.85, -0.85], [side * 0.3, 2.3, -0.7], 0.07, antler);
+    b.beam([side * 0.3, 2.3, -0.7], [side * 0.42, 2.75, -0.85], 0.06, antler);
+    b.beam([side * 0.42, 2.75, -0.85], [side * 0.36, 3, -1.05], 0.05, antler);
+    for (const [y, z] of [[2.1, -0.78], [2.5, -0.76], [2.8, -0.9]] as const) {
+      const t = (y - 1.85) / 1.15;
+      b.beam(
+        [side * (0.12 + 0.28 * t), y, z],
+        [side * (0.1 + 0.25 * t), y + 0.2, z - 0.25],
+        0.045,
+        antler,
+      );
+    }
+    b.beam([x, 1.9, -0.9], [x * 0.6, 1.95, -1.15], 0.06, antler); // the shovel
+  }
+  legs(b, 0.2, -0.4, 0.42, 1.05, 0.14, coat, 0.4, variant);
+  eyes(b, 1.78, -1, 0.12, 0.05);
+}
+
 /** One round body with the head, ear tufts and face on it; wings beat. */
-function owl(b: Builder, variant: number): void {
-  const feathers = mix([0.78, 0.5, 0.24], [0.62, 0.42, 0.26], variant);
+function owl(b: Builder, variant: number, cold: boolean): void {
+  // In winter, a snowy owl: white, flecked with black, with yellow eyes.
+  const feathers = cold
+    ? [0.96, 0.96, 0.98] as const
+    : mix([0.78, 0.5, 0.24], [0.62, 0.42, 0.26], variant);
   const belly = mix(feathers, WHITE, 0.45);
+  if (cold) {
+    for (let i = 0; i < 14; i++) { // flecks, on the back and sides
+      const a = i * 2.4 + variant * 5, y = -0.2 + (i % 5) * 0.09;
+      const x = Math.sin(a) * 0.25, z = 0.05 + Math.abs(Math.cos(a)) * 0.17;
+      b.beam([x, y, z], [x * 1.04, y + 0.03, z * 1.04], 0.05, BLACK);
+    }
+  }
   b.lathe(
     [0, -0.3, 0],
     EGG,
@@ -118,8 +173,8 @@ function owl(b: Builder, variant: number): void {
       0.085,
       0.11,
       8,
-      WHITE,
-      WHITE,
+      cold ? [1, 0.85, 0.15] : WHITE,
+      cold ? [1, 0.85, 0.15] : WHITE,
     );
     b.beam([x, 0.1, -0.24], [x, 0.1, -0.27], 0.055, BLACK);
     // Ear tufts grow out of the top of the head.
@@ -208,6 +263,7 @@ function limb(
  */
 function fan(b: Builder, variant: number, style: number): void {
   const h = 1.6 + variant * 0.3;
+  const cold = SCENERY[style]!.winter;
   const shirts = SCENERY[style]!.festive.shirts;
   const shirt =
     shirts[Math.floor(variant * 7.3 * shirts.length) % shirts.length]!;
@@ -218,7 +274,7 @@ function fan(b: Builder, variant: number, style: number): void {
     const hip: Vec3 = [side * 0.06 * h, 0.46 * h, 0];
     limb(b, hip, [side * 0.06 * h, 0, 0], 0.1 * h, pants, step(side * 0.25));
   }
-  b.beam([0, 0.44 * h, 0], [0, 0.8 * h, 0], 0.22 * h, shirt);
+  b.beam([0, 0.44 * h, 0], [0, 0.8 * h, 0], (cold ? 0.3 : 0.22) * h, shirt);
   b.lathe([0, 0.81 * h, 0], HEAD, 0.09 * h, 0.2 * h, 6, skin);
   // A big grin.
   b.beam(
@@ -229,7 +285,23 @@ function fan(b: Builder, variant: number, style: number): void {
   );
   eyes(b, 0.91 * h, -0.09 * h, 0.035 * h, 0.025 * h);
   const wig = WIGS[Math.floor(variant * 17) % WIGS.length]!;
-  b.lathe([0, h * 0.9, 0], BALL, 0.3, 0.4, 7, wig, mix(wig, WHITE, 0.4));
+  if (cold) {
+    // A huge striped bobble hat and a long scarf instead of the wig.
+    b.lathe([0, h * 0.9, 0], HEAD, 0.11 * h, 0.2 * h, 7, wig);
+    b.lathe([0, h * 0.97, 0], HEAD, 0.115 * h, 0.03 * h, 7, WHITE);
+    b.lathe([0, h * 1.08, 0], BALL, 0.08 * h, 0.08 * h, 6, WHITE);
+    b.beam([0, 0.77 * h, 0], [0, 0.82 * h, 0], 0.2 * h, wig);
+    b.move(packMotion(MOTION.wag, 0.1, variant));
+    b.beam(
+      [0.05 * h, 0.79 * h, 0.08 * h],
+      [0.1 * h, 0.55 * h, 0.2 * h],
+      0.05 * h,
+      wig,
+    );
+    b.move(0);
+  } else {
+    b.lathe([0, h * 0.9, 0], BALL, 0.3, 0.4, 7, wig, mix(wig, WHITE, 0.4));
+  }
   // The free arm swings with the walk.
   limb(
     b,
@@ -272,10 +344,18 @@ const COATS: readonly Vec3[] = [
   [0.9, 0.75, 0.45],
 ];
 
+// Huskies, in winter.
+const HUSKIES: readonly Vec3[] = [
+  [0.5, 0.52, 0.58],
+  [0.22, 0.22, 0.26],
+  [0.72, 0.5, 0.32],
+];
+
 /** A loose dog, from small to big, running with its tail going. */
-function dog(b: Builder, variant: number): void {
+function dog(b: Builder, variant: number, cold: boolean): void {
   const s = 0.6 + 0.9 * variant; // size
-  const coat = COATS[Math.floor(variant * 23) % COATS.length]!;
+  const coats = cold ? HUSKIES : COATS;
+  const coat = coats[Math.floor(variant * 23) % coats.length]!;
   const dark = mix(coat, BLACK, 0.45);
   const top = 0.42 * s;
   b.beam([0, top, 0.25 * s], [0, top + 0.02 * s, -0.28 * s], 0.26 * s, coat);
@@ -298,12 +378,26 @@ function dog(b: Builder, variant: number): void {
     NOSE,
   );
   for (const side of [-1, 1]) {
-    // Floppy ears.
+    // Floppy ears; a husky's stand up.
     b.beam(
-      [side * 0.08 * s, top + 0.28 * s, -0.34 * s],
-      [side * 0.12 * s, top + 0.12 * s, -0.32 * s],
+      [side * 0.08 * s, top + (cold ? 0.22 : 0.28) * s, -0.34 * s],
+      [side * 0.1 * s, top + (cold ? 0.38 : 0.12) * s, -0.33 * s],
       0.06 * s,
-      dark,
+      cold ? coat : dark,
+    );
+  }
+  if (cold) { // the white mask and chest
+    b.beam(
+      [0, top + 0.1 * s, -0.42 * s],
+      [0, top + 0.1 * s, -0.55 * s],
+      0.1 * s,
+      WHITE,
+    );
+    b.beam(
+      [0, top - 0.04 * s, -0.25 * s],
+      [0, top + 0.1 * s, -0.33 * s],
+      0.18 * s,
+      WHITE,
     );
   }
   eyes(b, top + 0.24 * s, -0.48 * s, 0.05 * s, 0.035 * s);
@@ -343,11 +437,12 @@ export function createRunner(runner: Runner | undefined, style: number): Mesh {
   const b = createBuilder();
   if (runner) {
     const { kind, variant } = runner;
-    if (kind === "rabbit") rabbit(b, variant);
-    else if (kind === "bear") bear(b, variant);
-    else if (kind === "moose") moose(b, variant);
-    else if (kind === "owl") owl(b, variant);
-    else if (kind === "dog") dog(b, variant);
+    const cold = SCENERY[style]!.winter; // winter kinds of the same animals
+    if (kind === "rabbit") rabbit(b, variant, cold);
+    else if (kind === "bear") bear(b, variant, cold);
+    else if (kind === "moose") moose(b, variant, cold);
+    else if (kind === "owl") owl(b, variant, cold);
+    else if (kind === "dog") dog(b, variant, cold);
     else fan(b, variant, style);
   } else {
     b.face([[0, 0, 0], [0.001, 0, 0], [0, 0, -0.001]], WHITE); // never empty

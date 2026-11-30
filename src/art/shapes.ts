@@ -663,10 +663,13 @@ export const reeds = (color: Vec3, head: Vec3, pool: Vec3): Shape => (site) => {
 };
 
 /** Water falling over rocks into a pool. */
-export const waterfall = (rock: Vec3, moss: Vec3): Shape => (site) => {
+export const waterfall = (rock: Vec3, moss: Vec3, water = WATER): Shape =>
+(
+  site,
+) => {
   const { b, size, on } = site;
   const u = size / 4;
-  puddle(site, -1.8 * u, 1.6 * u, WATER);
+  puddle(site, -1.8 * u, 1.6 * u, water);
   for (
     const [x, z, r, h] of [
       [0, 0.9, 1.7, 2.6],
@@ -689,7 +692,7 @@ export const waterfall = (rock: Vec3, moss: Vec3): Shape => (site) => {
   }
   for (let i = 0; i < 3; i++) {
     const x = (i - 1) * 0.36 * u;
-    const tint = i === 1 ? WHITE : WATER;
+    const tint = i === 1 ? WHITE : water;
     box(site, [x - 0.18 * u, -0.8, -1 * u], [
       x + 0.18 * u,
       (2 - 0.2 * Math.abs(i - 1)) * u,
@@ -889,3 +892,241 @@ export const snag =
       color(0.8),
     );
   };
+
+// Winter
+
+const IGLOO = [1, 0, 0.97, 0.25, 0.87, 0.5, 0.7, 0.72, 0.45, 0.9, 0, 1];
+const COAL: Vec3 = [0.1, 0.1, 0.12];
+const CARROT: Vec3 = [1, 0.48, 0.1];
+
+/** A spruce weighed down with snow: every tier wears a thick white cap. */
+export const snowySpruce =
+  (colors: Colors, snow: Vec3, tiers: number, width: number): Shape =>
+  (
+    site,
+  ) => {
+    const { b, size, center } = site;
+    const color = tint(site, colors);
+    const heavy = 0.7 + 0.3 * random(site, 4); // some carry more than others
+    trunk(site, 0.3, WOOD);
+    for (let i = 0; i < tiers; i++) {
+      const t = i / tiers;
+      const r = size * width * (1 - 0.65 * t) * (0.92 + 0.08 * random(site, 3));
+      const h = size * Math.min(0.92 - 0.85 * t, 1.5 / tiers);
+      const base = raise(center, size * (0.08 + 0.85 * t));
+      b.cone(base, r, h, 6, color);
+      // The snow covers the top of the tier and sticks out past it a little.
+      const from = 0.45 - 0.2 * heavy;
+      b.cone(
+        raise(base, h * from),
+        r * (1.08 - from),
+        h * (1.04 - from),
+        6,
+        snow,
+      );
+    }
+  };
+
+/** A pine with snow piled on each cloud of needles. */
+export const snowyPine = (bark: Vec3, colors: Colors, snow: Vec3): Shape =>
+(
+  site,
+) => {
+  const { b, size, center, at } = site;
+  const color = tint(site, colors);
+  trunk(site, 0.95, bark);
+  b.cone(center, size * 0.16, size * 0.34, 5, color);
+  for (let i = 0; i < 3; i++) {
+    const o = size * 0.05 * (1 - i);
+    const r = size * (0.165 - 0.03 * i), h = size * (0.1 + 0.02 * i);
+    const y = size * (0.5 + 0.18 * i);
+    b.lathe(raise(at(o, 0, -o * 0.5), y), BALL, r, h, 5, color);
+    b.lathe(
+      raise(at(o, 0, -o * 0.5), y + h * 0.35),
+      LUMP,
+      r * 0.95,
+      h * 0.9,
+      5,
+      snow,
+      snow,
+      true,
+    );
+  }
+};
+
+/** Mounds of drifted snow, blue in their hollows. */
+export const drift = (shade: Vec3, snow: Vec3): Shape => ({ b, size, at }) => {
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.3, o = i ? size * 0.45 : 0;
+    const r = size * (i ? 0.5 : 0.75) + 0.15;
+    b.lathe(
+      at(Math.cos(a) * o, -0.15, Math.sin(a) * o),
+      LUMP,
+      r,
+      r * 0.55 + 0.1,
+      6,
+      shade,
+      snow,
+      true,
+    );
+  }
+};
+
+/** A dome of snow blocks with a tunnel to crawl in by, and skis outside. */
+export const igloo = (snow: Vec3, joint: Vec3, skis: Vec3): Shape => (site) => {
+  const { b, size, at, on } = site;
+  const r = size * 0.5;
+  b.lathe(
+    on(0, -0.3, 0),
+    IGLOO,
+    r,
+    r + 0.3,
+    12,
+    mix(snow, joint, 0.4),
+    snow,
+    true,
+  );
+  // The joints between the blocks: rings, and short seams that alternate.
+  const rings = [0.22, 0.45, 0.66, 0.84];
+  rings.forEach((t, k) => {
+    const y = t * r - 0.3;
+    const ring = r * Math.sqrt(1 - t * t) * 1.02 + 0.02;
+    const sides = 14;
+    for (let i = 0; i < sides; i++) {
+      const a = i / sides * 2 * Math.PI, c = (i + 1) / sides * 2 * Math.PI;
+      const point = (angle: number) =>
+        at(Math.cos(angle) * ring, y, Math.sin(angle) * ring);
+      b.beam(point(a), point(c), 0.05, joint);
+      const below = k ? rings[k - 1]! * r - 0.3 : -0.3;
+      if (i % 2 === k % 2) {
+        const seam = (a + c) / 2;
+        b.beam(
+          at(Math.cos(seam) * ring, below, Math.sin(seam) * ring),
+          point(seam),
+          0.04,
+          joint,
+        );
+      }
+    }
+  });
+  // The tunnel, a small dome in front, with a dark door.
+  b.lathe(
+    on(0, -0.3, -r * 0.95),
+    IGLOO,
+    r * 0.42,
+    r * 0.5 + 0.3,
+    8,
+    mix(snow, joint, 0.3),
+    snow,
+    true,
+  );
+  box(site, [-0.2 * r, -0.2, -r * 1.4], [0.2 * r, 0.34 * r, -r * 1.3], COAL);
+  for (const x of [1.25, 1.4]) { // a pair of skis stuck in the snow
+    b.beam(
+      on(x * r, -0.3, -0.3 * r),
+      on(x * r + 0.15, 1.9, -0.25 * r),
+      0.1,
+      skis,
+    );
+  }
+};
+
+/** A snowman with coal eyes, a carrot nose, a scarf and a hat. */
+export const snowman =
+  (snow: Vec3, scarf: Vec3, hat: Vec3): Shape => (site) => {
+    const { b, size, at } = site;
+    const u = size * 0.16;
+    let y = -0.2;
+    const balls = [1, 0.72, 0.5].map((s) => {
+      const r = u * s;
+      y += r;
+      const center = at(0, y, 0);
+      b.lathe(center, BALL, r, r, 8, mix(snow, [0.7, 0.8, 0.95], 0.25), snow);
+      y += r * 0.85;
+      return { center, r };
+    });
+    const head = balls[2]!, body = balls[1]!;
+    const h = head.center[1] - site.center[1];
+    for (const x of [-0.35, 0.35]) {
+      b.beam(
+        at(x * head.r, h + 0.2 * head.r, -0.85 * head.r),
+        at(x * head.r, h + 0.2 * head.r, -0.95 * head.r),
+        0.07 * u,
+        COAL,
+      );
+    }
+    spike(
+      b,
+      at(0, h, -0.9 * head.r),
+      at(0, h - 0.05, -2 * head.r),
+      0.07 * u,
+      CARROT,
+    );
+    for (let i = 0; i < 3; i++) { // buttons
+      const t = 0.5 - 0.35 * i;
+      const by = body.center[1] - site.center[1] + t * body.r;
+      b.beam(
+        at(0, by, -0.95 * body.r),
+        at(0, by, -1.02 * body.r),
+        0.08 * u,
+        COAL,
+      );
+    }
+    const neck = h - head.r * 0.85;
+    b.lathe(at(0, neck - 0.08 * u, 0), BAND, head.r * 0.95, 0.18 * u, 7, scarf);
+    b.beam(
+      at(0.3 * head.r, neck, -0.8 * head.r),
+      at(0.45 * head.r, neck - 0.7 * head.r, -0.9 * head.r),
+      0.12 * u,
+      scarf,
+    );
+    b.lathe(at(0, h + head.r * 0.8, 0), BAND, head.r * 1.15, 0.05 * u, 8, hat);
+    b.lathe(
+      at(0, h + head.r * 0.8, 0),
+      BAND,
+      head.r * 0.7,
+      head.r * 0.9,
+      8,
+      hat,
+    );
+    const arm = body.center[1] - site.center[1] + 0.3 * body.r;
+    for (const side of [-1, 1]) { // stick arms
+      b.beam(
+        at(side * body.r * 0.8, arm, 0),
+        at(side * body.r * 2.2, arm + body.r * 0.8, 0),
+        0.05 * u,
+        WOOD,
+      );
+    }
+  };
+
+/** A Norwegian kick sled with a seat and a tall handle. */
+export const kicksled = (color: Vec3): Shape => (site) => {
+  const { b, at, on } = site;
+  const u = site.size / 4;
+  const STEEL: Vec3 = [0.75, 0.78, 0.84];
+  for (const x of [-0.3, 0.3]) {
+    b.beam(on(x * u, 0.05, -1.2 * u), on(x * u, 0.05, 1.3 * u), 0.06, STEEL);
+    b.beam(on(x * u, 0.05, -1.2 * u), on(x * u, 0.2, -1.4 * u), 0.06, STEEL);
+    b.beam(on(x * u, 0, -0.6 * u), at(x * u, 0.6 * u, -0.6 * u), 0.08, color);
+    b.beam(on(x * u, 0, 0.2 * u), at(x * u, 1.4 * u, 0.25 * u), 0.08, color);
+  }
+  b.beam(
+    at(-0.32 * u, 0.6 * u, -0.6 * u),
+    at(0.32 * u, 0.6 * u, -0.6 * u),
+    0.08,
+    color,
+  );
+  box(
+    site,
+    [-0.32 * u, 0.55 * u, -0.75 * u],
+    [0.32 * u, 0.62 * u, -0.1 * u],
+    WOOD,
+  );
+  b.beam(
+    at(-0.32 * u, 1.4 * u, 0.25 * u),
+    at(0.32 * u, 1.4 * u, 0.25 * u),
+    0.09,
+    color,
+  );
+};
