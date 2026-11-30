@@ -21,6 +21,7 @@ import {
 import {
   type BrakeSound,
   playCall,
+  playCrash,
   playHit,
   playIce,
   playJump,
@@ -30,7 +31,10 @@ import {
   playSplash,
   playSquelch,
   playStruck,
+  playThud,
+  type SlideSound,
   startBrake,
+  startSlide,
   startTurbo,
 } from "./audio/sfx.ts";
 import {
@@ -146,6 +150,11 @@ function playEvents(before: Ride, after: Ride, theme: Theme): void {
   if (!audio) return;
   try {
     if (after.hits > before.hits) playHit(audio);
+    const winter = theme === "winter";
+    if (after.crashes > before.crashes) playCrash(audio, winter);
+    if (before.crashStage === 1 && after.crashStage === 2) {
+      playThud(audio, winter);
+    }
     if (after.water && !before.water) {
       const strength = Math.min(1, after.speed / 25);
       if (theme === "winter") playPoof(audio, strength);
@@ -223,6 +232,7 @@ function runnerMeshes(level: Level, style: number): Mesh[] {
 }
 
 // After the world, shadow, bike, crank, wheels and body.
+const HEAD = 6 + BODY_PARTS.indexOf("head"); // the rider, even off the bike
 const FIRST_DUST = 6 + BODY_PARTS.length;
 const FIRST_RUNNER = FIRST_DUST + DUSTS.length * DUST_COUNT + STREAK_COUNT;
 const FIRST_LETTER = FIRST_RUNNER + RUNNER_COUNT;
@@ -786,13 +796,13 @@ async function start(): Promise<void> {
 
   /** Bubbles float above the rider or their dog until they are gone. */
   function moveBubbles(state: FrameState, now: number): void {
-    const rider = state.poses[2]!; // the bike
+    const rider = state.poses[HEAD]!;
     for (let i = bubbles.length - 1; i >= 0; i--) {
       const bubble = bubbles[i]!;
       const over = bubble.dog === undefined
         ? rider
         : state.poses[FIRST_RUNNER + bubble.dog]!;
-      const lift = bubble.dog === undefined ? 2.5 : 1.3;
+      const lift = bubble.dog === undefined ? 0.9 : 1.3;
       const at = renderer.project(over.x, over.y + lift, over.z);
       if (now - bubble.born > bubble.life || !at) {
         bubble.element.remove();
@@ -806,6 +816,7 @@ async function start(): Promise<void> {
   let sparkDebt = 0;
   let stopTurbo: (() => void) | undefined;
   let brakeSound: BrakeSound | undefined;
+  let slideSound: SlideSound | undefined;
 
   /** Brakes screech and crunch, and a hard stop gets a comic sound word. */
   function brakeEffects(state: FrameState, before: Ride, now: number): void {
@@ -817,16 +828,33 @@ async function start(): Promise<void> {
         brakeSound.stop();
         brakeSound = undefined;
       }
+      // A crashed bike scrapes along the ground until it stops.
+      const sliding = ride.crashSlide > 0 && !paused;
+      if (sliding && !slideSound && audio) {
+        slideSound = startSlide(audio, level.theme === "winter");
+      }
+      // The slide is short and slow (under 2 m/s), but it should be heard
+      // like a full scrape: scale it up to the sound's 0..22 range.
+      if (sliding) slideSound?.set(Math.min(22, ride.crashSlide * 12));
+      if (!sliding && slideSound) {
+        slideSound.stop();
+        slideSound = undefined;
+      }
     } catch (error) {
       console.warn("Audio unavailable:", error);
     }
     if (!braking || before.braking || ride.speed < 8) return;
+    comic(state, SKIDS[Math.floor(now / 7) % SKIDS.length]!);
+  }
+
+  /** A comic word that pops up by the rider. */
+  function comic(state: FrameState, text: string): void {
     const rider = state.poses[2]!;
     const at = renderer.project(rider.x, rider.y + 0.6, rider.z);
     if (!at) return;
     const word = document.createElement("div");
     word.className = "comic";
-    word.textContent = SKIDS[Math.floor(now / 7) % SKIDS.length]!;
+    word.textContent = text;
     word.style.left = `${at[0] + (Math.random() - 0.5) * 120}px`;
     word.style.top = `${at[1]}px`;
     word.style.rotate = `${(Math.random() - 0.5) * 24}deg`;
@@ -918,6 +946,11 @@ async function start(): Promise<void> {
     const state = frameOf(ride, now / 1000, title);
     renderer.render(state);
     sounds(state, before);
+    // A crash: a CRASH! on the spot, and a curse when the rider gets up.
+    if (ride.crashes > before.crashes) comic(state, "CRASH!");
+    if (ride.crashStage === 3 && before.crashStage !== 3) {
+      shout(ride.crashes, now, false);
+    }
     for (const struck of ride.struck.slice(before.struck.length)) {
       const fan = level.runners[struck.index]?.kind === "fan";
       shout(struck.index, now, fan);

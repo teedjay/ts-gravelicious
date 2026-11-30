@@ -15,9 +15,17 @@ import {
   WHEEL_RADIUS,
 } from "../contracts.ts";
 import { PHOTO_ANGLE, poseBody, restLean, rock } from "./body.ts";
+import { createCrash } from "./crash.ts";
 import { createRandom } from "./random.ts";
 import { type Place, placeRunner } from "./runners.ts";
-import { type Ride, STOP_SECONDS, TURBO_SECONDS } from "./ride.ts";
+import {
+  CRASH_SECONDS,
+  CRASH_STAGE,
+  CRASH_TOTAL,
+  type Ride,
+  STOP_SECONDS,
+  TURBO_SECONDS,
+} from "./ride.ts";
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
@@ -35,6 +43,7 @@ const pose = (): Mutable<Pose> => ({
   turn: 0,
   tilt: 0,
   scale: 1,
+  glow: 0,
 });
 
 const NEAR = 5; // meters from the camera where dust starts to shrink
@@ -78,9 +87,33 @@ const STREAK_FAR = 110; // meters ahead where speed lines appear
 const SWING_ANGLE = 15 * Math.PI / 180; // around the rider, in a turn
 const ORBIT_START = 1; // seconds after the finish; ends as the rider stops
 const ORBIT_ANGLE = Math.PI + PHOTO_ANGLE; // from behind, around the left and front
+const CRASH_BACK = 3; // meters the camera pulls back in a crash
+const CRASH_UP = 1.4; // and up
 
 /** Smooth from 0 to 1, with a soft start and stop. */
 const ease = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
+
+// Before an off-road crash: the bike wobbles and the jersey flashes red.
+const WARN_START = 0.25 * CRASH_SECONDS; // Ride.rough when the warning starts
+const WARN_SPAN = CRASH_SECONDS - WARN_START;
+const WOBBLE_HZ = [3, 9]; // at the start of the warning and at the crash
+const WOBBLE_ROLL = [0.03, 0.15]; // radians
+const WOBBLE_YAW = 0.5; // of the roll
+const FLASH_HZ = [3, 10];
+const FLASH_GLOW = 0.85;
+const WARN_FADE_IN = 0.18 * WARN_SPAN; // seconds until the wobble is full
+const JERSEY = [
+  BODY_PARTS.indexOf("torso"),
+  BODY_PARTS.indexOf("upperArmRight"),
+  BODY_PARTS.indexOf("upperArmLeft"),
+];
+
+/**
+ * Cycles since the warning started, at a rate that grows linearly from
+ * `hz[0]` to `hz[1]` over WARN_SPAN: the integral of the rate.
+ */
+const cycles = (s: number, hz: readonly number[]) =>
+  hz[0]! * s + (hz[1]! - hz[0]!) * s * s / (2 * WARN_SPAN);
 
 /** Returns a function that fills and returns one reused FrameState. */
 export function createFramer(
@@ -105,6 +138,7 @@ export function createFramer(
     roll: 0,
     fovY: 1,
   };
+  const crashPose = createCrash(level);
   const random = createRandom(1);
   const spread = (size: number) => (random() - 0.5) * size;
 
@@ -162,7 +196,74 @@ export function createFramer(
     d.whirl = spread(chip ? 24 : 3);
   }
 
+  /** One mote thrown from a point to any side, as in a crash. */
+  function puff(
+    surface: number,
+    chip: boolean,
+    size: number,
+    x: number,
+    y: number,
+    z: number,
+    spray: number,
+    lift: number,
+  ): void {
+    const pool = pools[surface]!;
+    const d = pool[next[surface]!]!;
+    next[surface] = (next[surface]! + 1) % DUST_COUNT;
+    d.age = 0;
+    d.chip = chip;
+    d.size = size * (0.6 + 0.8 * random());
+    d.rate = chip ? 1.1 + random() * 0.6 : 0.6 + random() * 0.4;
+    d.x = x + spread(0.6);
+    d.y = y + (chip ? 0.05 : d.size * 0.2);
+    d.z = z + spread(0.6);
+    const angle = random() * Math.PI * 2, out = spray * (0.3 + 0.7 * random());
+    d.vx = Math.cos(angle) * out;
+    d.vz = Math.sin(angle) * out;
+    d.vy = lift * (0.4 + 0.6 * random());
+    d.yaw = random() * 6;
+    d.pitch = spread(1);
+    d.whirl = spread(chip ? 24 : 3);
+  }
+
+  /** A burst of `count` clouds and half as many stones, dirt off the road. */
+  function burst(x: number, p: number, count: number, size: number): void {
+    const road = level.nearestRoad(x, p);
+    const off = Math.abs(x - road.xAt(p)) * Math.cos(road.headingAt(p)) >
+      road.halfWidth;
+    const surface = off || road.kind !== "gravel" ? 1 : 0;
+    const y = level.groundAt(x, p);
+    for (let i = 0; i < count; i++) {
+      puff(surface, false, size, x, y, -p, 3.5, 2);
+      if (i % 2 === 0) puff(surface, true, 0.14, x, y, -p, 4, 5);
+    }
+  }
+
+  let slideDust = 0;
+  /**
+   * Dust, or snow, where the rider leaves the bike, where the bike lands from
+   * its hop and where the rider lands; then a trail behind the sliding bike,
+   * thick while it is fast and thinning as it stops.
+   */
+  function crashDust(ride: Ride, dt: number): void {
+    const w = ride.wreck;
+    if (!w) return;
+    if (ride.crashes > last.crashes) burst(ride.x, ride.p, 18, 0.8);
+    if (ride.crashSlide > 0 && last.slide === 0) {
+      burst(ride.x, ride.p, 20, 0.75);
+    }
+    slideDust = ride.crashSlide > 0 ? slideDust + dt * 14 * ride.crashSlide : 0;
+    for (; slideDust >= 1; slideDust--) {
+      burst(ride.x, ride.p, 1, 0.3 + 0.08 * ride.crashSlide);
+    }
+    if (
+      ride.crashStage === CRASH_STAGE.down &&
+      last.stage === CRASH_STAGE.thrown
+    ) burst(w.landX, w.landP, 24, 0.85);
+  }
+
   function updateDust(ride: Ride, dt: number): void {
+    if (ride.crash > 0) crashDust(ride, dt);
     const surface =
       ride.offRoad || level.nearestRoad(ride.x, ride.p).kind !== "gravel"
         ? 1
@@ -493,6 +594,9 @@ export function createFramer(
     water: false,
     mud: false,
     ice: false,
+    crashes: 0,
+    slide: 0,
+    stage: 0,
   };
   const frame = {
     time: 0,
@@ -527,15 +631,33 @@ export function createFramer(
     last.water = ride.water;
     last.mud = ride.mud;
     last.ice = ride.ice;
+    last.crashes = ride.crashes;
+    last.stage = ride.crashStage;
+    last.slide = ride.crashSlide;
     updateRunners(ride);
 
     const rest = restLean(ride);
-    const roll = rest - ride.lean * Math.min(0.75, ride.speed * 0.04);
+    const lean = rest - ride.lean * Math.min(0.75, ride.speed * 0.04);
     const sway = rock(ride);
     // A spin on ice turns bike and rider once around; it starts and ends softly.
     const spun = 1 - ride.spin / (Math.PI * 2);
-    const yaw = -ride.heading -
+    // Off the road too fast: a growing, shaky wobble and a flashing jersey.
+    // Both follow Ride.rough, and stop as soon as it resets.
+    const warned = ride.crash === 0 ? ride.rough - WARN_START : 0;
+    let wobble = 0, wobbleYaw = 0, glow = 0;
+    if (warned > 0) {
+      const danger = Math.min(1, warned / WARN_SPAN);
+      const amp = Math.min(1, warned / WARN_FADE_IN) *
+        (WOBBLE_ROLL[0]! + (WOBBLE_ROLL[1]! - WOBBLE_ROLL[0]!) * danger);
+      const phase = 2 * Math.PI * cycles(warned, WOBBLE_HZ);
+      wobble = amp * (0.75 * Math.sin(phase) + 0.25 * Math.sin(2.7 * phase));
+      wobbleYaw = WOBBLE_YAW * amp * Math.sin(1.3 * phase + 1);
+      glow = cycles(warned, FLASH_HZ) % 1 < 0.5 ? FLASH_GLOW : 0;
+    }
+    for (const i of JERSEY) body[i]!.glow = glow;
+    const yaw = -ride.heading + wobbleYaw -
       ride.spinWay * Math.PI * 2 * (ride.spin > 0 ? ease(spun) : 0);
+    const roll = lean + wobble;
     const place = (part: typeof shadow, partRoll: number) => {
       part.x = ride.x;
       part.y = ride.y;
@@ -556,6 +678,7 @@ export function createFramer(
     crank.y -= 0.07 * ride.impact;
     crank.spin = -ride.crank;
     rear.spin = front.spin = -ride.wheel;
+    if (ride.crash > 0 && ride.wreck) crashPose(ride, ride.wreck, bike, body);
     shadow.x = ride.x;
     shadow.y = ride.y - ride.gap + 0.04;
     shadow.z = -ride.p;
@@ -573,7 +696,13 @@ export function createFramer(
     const shake = 0.12 * ride.impact * Math.sin(ride.time * 70);
     // The camera sits above the slope and looks down it, a little exaggerated.
     const slope = Math.tan(ride.camPitch * 1.25);
-    const back = 5.6 - ride.camFast * 0.8; // closer when fast, as the view widens
+    // A crash pulls the camera back and up, to see rider and bike apart.
+    const crashed = ride.crash > 0
+      ? ease(Math.min(1, ride.crash / 0.6)) *
+        ease(Math.min(1, (CRASH_TOTAL - ride.crash) / 0.8))
+      : 0;
+    // Closer when fast, as the view widens
+    const back = 5.6 - ride.camFast * 0.8 + CRASH_BACK * crashed;
     // After the finish it circles the rider: left side, front, right side.
     const t = Math.min(
       1,
@@ -601,7 +730,10 @@ export function createFramer(
     camera.z = -cameraP;
     camera.y = Math.max(
       ride.camY +
-        mix(2.7 - 0.5 * ride.camFast - dip - back * slope, 1.5),
+        mix(
+          2.7 - 0.5 * ride.camFast - dip - back * slope + CRASH_UP * crashed,
+          1.5,
+        ),
       level.groundAt(camera.x, cameraP) + mix(1.2, 0.7),
     );
     const look = mix(7, 0);

@@ -3,7 +3,7 @@ struct Uniforms {
   model: mat4x4f,
   eye: vec4f, // xyz: camera position, w: forest shade 0..1
   right: vec4f, // xyz: screen right, scaled by the half width of the view; w: winter 0..1
-  up: vec4f, // xyz: screen up, scaled by the half height of the view
+  up: vec4f, // xyz: screen up, scaled by the half height of the view; w: warning glow 0..1
   forward: vec4f, // xyz: view direction, w: time in seconds
 }
 
@@ -14,6 +14,8 @@ const ZENITH = vec3f(0.1, 0.5, 0.96);
 // Winter: a pale, hazy horizon under a cold, washed-out blue.
 const WINTER_HORIZON = vec3f(0.88, 0.93, 1.0);
 const WINTER_ZENITH = vec3f(0.36, 0.58, 0.86);
+
+const WARNING = vec3f(1.0, 0.1, 0.05);
 
 fn winter() -> f32 { return u.right.w; }
 fn horizon() -> vec3f { return mix(HORIZON, WINTER_HORIZON, winter()); }
@@ -100,7 +102,8 @@ fn fragmentMain(in: Varyings) -> @location(0) vec4f {
   let fog = 1.0 - exp(-distance * (0.0022 + 0.006 * shade));
   let deep = mix(vec3f(0.2, 0.42, 0.42), vec3f(0.6, 0.7, 0.8), winter());
   let fogColor = mix(horizon(), deep, shade * 0.8);
-  let color = in.color * (band + patches) * forest;
+  // A part in danger flashes a hot warning red that ignores the shade.
+  let color = mix(in.color * (band + patches) * forest, WARNING, u.up.w);
   return vec4f(mix(color, fogColor, fog), 1.0);
 }
 

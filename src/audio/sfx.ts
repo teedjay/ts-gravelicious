@@ -571,3 +571,172 @@ export function startBrake(bus: AudioBus): BrakeSound {
     },
   };
 }
+
+// The off-road crash: losing it, the rider landing and the bike sliding after.
+
+/**
+ * Losing it: the bike frame and chainring clang in a few inharmonic pings, the
+ * rider grunts and thuds, and gravel (or powdery snow in winter) scatters.
+ */
+export function playCrash(bus: AudioBus, winter: boolean): void {
+  const { context } = bus;
+  const now = context.currentTime;
+  const out = place(bus, 0, winter ? 0.5 : 0.7);
+  // Clangs: a ping and a burst of noise each; fewer and duller in snow.
+  const clangs = winter
+    ? [[0, 1240, 0.12], [0.09, 1730, 0.08]] as const
+    : [[0, 1240, 0.2], [0.04, 2730, 0.15], [0.11, 1870, 0.17], [
+      0.19,
+      3410,
+      0.1,
+    ]] as const;
+  for (const [at, hz, peak] of clangs) {
+    const ping = oscillator(context, "triangle", now + at, 0.25, [[0, hz], [
+      0.25,
+      hz * 0.97,
+    ]]);
+    ping.connect(envelope(context, out, now + at, 0.001, 0.005, 0.24, peak));
+    const partial = oscillator(context, "sine", now + at, 0.15, [[
+      0,
+      hz * 2.76,
+    ]]);
+    partial.connect(
+      envelope(context, out, now + at, 0.001, 0.003, 0.14, peak * 0.5),
+    );
+    hiss(context, now + at, 0.06, "bandpass", winter ? 2200 : 4200, 1.5)
+      .connect(envelope(context, out, now + at, 0.001, 0.005, 0.05, 0.6));
+  }
+  // The rider: an oof over a body thud.
+  const oof = new GainNode(context, { gain: 0.6 });
+  oof.connect(out);
+  voice(context, oof, now + 0.05, 0.25, [[0, 170], [0.25, 105]], [600, 1000]);
+  const thud = oscillator(context, "sine", now + 0.03, 0.25, [[0, 120], [
+    0.25,
+    40,
+  ]]);
+  thud.connect(envelope(context, out, now + 0.03, 0.003, 0.02, 0.22, 0.9));
+  // The rattle: grains of gravel, or a powdery crunch in snow.
+  if (winter) {
+    const powder = hiss(context, now + 0.04, 0.6, "bandpass", 4500, 0.8);
+    powder.frequency.exponentialRampToValueAtTime(2200, now + 0.6);
+    powder.connect(envelope(context, out, now + 0.04, 0.03, 0.1, 0.45, 0.4));
+  }
+  const grains = winter ? 7 : 12;
+  for (let i = 0; i < grains; i++) {
+    const at = now + 0.03 + i * 0.045 + Math.random() * 0.03;
+    const hz = winter
+      ? 1600 + Math.random() * 1400
+      : 1800 + Math.random() * 2800;
+    const fade = 1 - i / grains;
+    hiss(context, at, 0.03, "bandpass", hz, winter ? 4 : 6)
+      .connect(
+        envelope(context, out, at, 0.001, 0.004, 0.03, 0.15 + 0.35 * fade),
+      );
+  }
+}
+
+/** The rider landing: a low body thump with a spray of gravel or snow. */
+export function playThud(bus: AudioBus, winter: boolean): void {
+  const { context } = bus;
+  const now = context.currentTime;
+  const out = place(bus, 0, winter ? 0.55 : 0.7);
+  const thump = oscillator(context, "sine", now, 0.25, [[0, 105], [0.25, 36]]);
+  thump.connect(envelope(context, out, now, 0.003, 0.03, 0.22, 1));
+  const body = hiss(context, now, 0.15, "lowpass", 450, 1.5);
+  body.connect(envelope(context, out, now, 0.002, 0.02, 0.12, 0.5));
+  if (winter) {
+    hiss(context, now + 0.02, 0.28, "bandpass", 4000, 0.8)
+      .connect(envelope(context, out, now + 0.02, 0.02, 0.05, 0.2, 0.25));
+  }
+  for (let i = 0; i < 5; i++) {
+    const at = now + 0.01 + i * 0.035 + Math.random() * 0.02;
+    const hz = winter
+      ? 1500 + Math.random() * 1500
+      : 2000 + Math.random() * 2200;
+    hiss(context, at, 0.03, "bandpass", hz, winter ? 4 : 6)
+      .connect(envelope(context, out, at, 0.001, 0.004, 0.03, 0.3));
+  }
+}
+
+/** The bike sliding on its side; see startSlide. */
+export interface SlideSound {
+  /** Speed in m/s, 0..~22; 0 is silent. */
+  set(speed: number): void;
+  stop(): void;
+}
+
+/**
+ * The bike sliding on its side: gravel grinding under a metal scrape, or a
+ * hissing scrape over snow and ice in winter. Louder and brighter with speed.
+ */
+export function startSlide(bus: AudioBus, winter: boolean): SlideSound {
+  const { context } = bus;
+  const now = context.currentTime;
+  const out = place(bus, 0, 0);
+  out.gain.setTargetAtTime(winter ? 0.6 : 0.75, now, 0.02);
+  const source = new AudioBufferSourceNode(context, {
+    buffer: noiseOf(context),
+    loop: true,
+  });
+  // Grind: low, broad noise chopped unevenly (gravel) or a soft whoosh (snow).
+  const grind = new BiquadFilterNode(context, {
+    type: winter ? "lowpass" : "bandpass",
+    frequency: winter ? 500 : 700,
+    Q: 0.8,
+  });
+  const chop = new GainNode(context, { gain: winter ? 1 : 0.6 });
+  const flutter = new OscillatorNode(context, {
+    type: "square",
+    frequency: 17,
+  });
+  const wobble = new OscillatorNode(context, { frequency: 5 });
+  const wobbleDepth = new GainNode(context, { gain: 7 });
+  wobble.connect(wobbleDepth).connect(flutter.frequency);
+  const flutterDepth = new GainNode(context, { gain: winter ? 0.1 : 0.4 });
+  flutter.connect(flutterDepth).connect(chop.gain);
+  const grindLevel = new GainNode(context, { gain: 0 });
+  source.connect(grind).connect(chop).connect(grindLevel).connect(out);
+  // Scrape: a narrow, ringing band (metal) or a bright hiss (snow and ice).
+  const scrape = new BiquadFilterNode(context, {
+    type: "bandpass",
+    frequency: winter ? 3500 : 2400,
+    Q: winter ? 1.2 : 7,
+  });
+  const scrapeLevel = new GainNode(context, { gain: 0 });
+  source.connect(scrape).connect(scrapeLevel).connect(out);
+  const sources = [source, flutter, wobble];
+  for (const node of sources) node.start(now);
+  let stopped = false;
+  return {
+    set(speed) {
+      if (stopped) return;
+      const t = context.currentTime;
+      const fast = Math.max(0, Math.min(1, speed / 22));
+      grindLevel.gain.setTargetAtTime((winter ? 0.5 : 0.9) * fast, t, 0.06);
+      scrapeLevel.gain.setTargetAtTime(
+        (winter ? 0.7 : 0.6) * Math.sqrt(fast),
+        t,
+        0.06,
+      );
+      grind.frequency.setTargetAtTime(
+        (winter ? 300 : 450) + (winter ? 500 : 900) * fast,
+        t,
+        0.1,
+      );
+      scrape.frequency.setTargetAtTime(
+        (winter ? 2500 : 1700) + (winter ? 3000 : 1600) * fast,
+        t,
+        0.1,
+      );
+      flutter.frequency.setTargetAtTime(8 + 20 * fast, t, 0.1);
+    },
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      const t = context.currentTime;
+      out.gain.cancelScheduledValues(t);
+      out.gain.setTargetAtTime(0, t, 0.06);
+      for (const node of sources) node.stop(t + 0.5);
+    },
+  };
+}

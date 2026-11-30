@@ -26,6 +26,12 @@ import { createFpsCounter } from "../src/game/fps.ts";
 import { createLevel } from "../src/game/level.ts";
 import {
   advance,
+  CRASH_RESUME_SPEED,
+  CRASH_SECONDS,
+  CRASH_SHOULDER,
+  CRASH_SPEED,
+  CRASH_STAGE,
+  CRASH_TOTAL,
   type Ride,
   skipToFinish,
   startRide,
@@ -102,7 +108,11 @@ function autopilot(
   };
 }
 
-function finish(level: Level, pick?: (tracks: Road[]) => Road) {
+function finish(
+  level: Level,
+  pick?: (tracks: Road[]) => Road,
+  line = LINE,
+) {
   let ride = startRide(level);
   let air = 0, off = 0, onTrack = 0;
   for (let i = 0; i < 240 * 60 && !ride.finished; i++) {
@@ -111,7 +121,7 @@ function finish(level: Level, pick?: (tracks: Road[]) => Road) {
       ride,
       level,
       level.nearestRoad(ride.x, ride.p),
-      autopilot(ride, level, pick),
+      autopilot(ride, level, pick, line),
     );
     ride = advance(ride, input, level, DT);
     if (ride.gap > 0.3) air += DT;
@@ -485,6 +495,7 @@ function crossFork(
       };
     }
     if (ride.hits > start.hits) return { seconds: NaN, flaw: "hit a rock" };
+    if (ride.crashes > start.crashes) return { seconds: NaN, flaw: "crashed" };
     if (t > 0.3 && t < 0.7 && level.nearestRoad(ride.x, ride.p) !== road) {
       return {
         seconds: NaN,
@@ -930,15 +941,21 @@ Deno.test("water and mud always leave room to pass", () => {
   }
 });
 
-/** A level with nothing but one patch or runner where the rider will be. */
+/**
+ * A level with nothing but one patch or runner where the rider will be,
+ * pedaling hard along the gravel with the autopilot, which stays on the road.
+ */
 function trap(add: Patch["kind"] | Runner["kind"]): Level {
   const plain = { ...cachedLevel(1, NO_FEATURES), obstacles: [] };
-  const passed = run(startRide(plain), plain, { ...IDLE, hard: true }, 6);
+  let passed = startRide(plain);
+  for (let t = 0; t < 6; t += DT) {
+    passed = advance(passed, autopilot(passed, plain), plain, DT);
+  }
   const gravel = plain.roads[0]!;
   const p = passed.p - 20;
   // Where the rider crosses p, measured on a clean run.
   let ride = startRide(plain);
-  while (ride.p < p) ride = advance(ride, { ...IDLE, hard: true }, plain, DT);
+  while (ride.p < p) ride = advance(ride, autopilot(ride, plain), plain, DT);
   if (add === "water" || add === "mud" || add === "snow" || add === "ice") {
     const lateral = (ride.x - gravel.xAt(p)) * Math.cos(gravel.headingAt(p));
     return {
@@ -968,7 +985,7 @@ Deno.test("mud slows the bike and water only splashes", () => {
   const speedAfter = (level: Level) => {
     let ride = startRide(level), wet = false, muddy = false;
     for (let t = 0; t < 6; t += DT) {
-      ride = advance(ride, { ...IDLE, hard: true }, level, DT);
+      ride = advance(ride, autopilot(ride, level), level, DT);
       wet ||= ride.water;
       muddy ||= ride.mud;
     }
@@ -988,8 +1005,8 @@ Deno.test("a runner hit once slows the bike, then gets out of the way", () => {
     const plain = { ...level, runners: [] };
     let ride = startRide(level), clean = startRide(plain);
     for (let t = 0; t < 6; t += DT) {
-      ride = advance(ride, { ...IDLE, hard: true }, level, DT);
-      clean = advance(clean, { ...IDLE, hard: true }, plain, DT);
+      ride = advance(ride, autopilot(ride, level), level, DT);
+      clean = advance(clean, autopilot(clean, plain), plain, DT);
     }
     assert(
       ride.struck.length === 1,
@@ -1016,12 +1033,10 @@ Deno.test("riding beside a runner never hits it", () => {
   const level = trap("moose");
   const runner = level.runners[0]!;
   const dodge = { ...runner, from: runner.from - 4, to: runner.to - 4 };
-  let ride = startRide({ ...level, runners: [dodge] });
+  const beside = { ...level, runners: [dodge] };
+  let ride = startRide(beside);
   for (let t = 0; t < 6; t += DT) {
-    ride = advance(ride, { ...IDLE, hard: true }, {
-      ...level,
-      runners: [dodge],
-    }, DT);
+    ride = advance(ride, autopilot(ride, beside), beside, DT);
   }
   assert(ride.struck.length === 0);
 });
@@ -1084,7 +1099,7 @@ Deno.test("hitting an animal, a rock or mud spills the BlueCow", () => {
       // Topped up until the first spill, so that only a hit can empty it.
       spilled ||= ride.hits + ride.struck.length > 0 || ride.mud;
       const before = spilled ? ride : { ...ride, turbo: TURBO_SECONDS };
-      ride = advance(before, { ...IDLE, hard: true }, level, DT);
+      ride = advance(before, autopilot(before, level), level, DT);
     }
     assert(spilled, "Nothing was hit");
     assert(ride.turbo === 0, "The turbo survived");
@@ -1182,8 +1197,8 @@ Deno.test("hitting a loose dog slows the bike and sends it home", () => {
   const plain = { ...level, runners: [] };
   let ride = startRide(withDog), clean = startRide(plain);
   for (let t = 0; t < 6; t += DT) {
-    ride = advance(ride, { ...IDLE, hard: true }, withDog, DT);
-    clean = advance(clean, { ...IDLE, hard: true }, plain, DT);
+    ride = advance(ride, autopilot(ride, withDog), withDog, DT);
+    clean = advance(clean, autopilot(clean, plain), plain, DT);
   }
   assert(ride.struck.length === 1, "The dog was not hit");
   assert(ride.speed < clean.speed - 1, "Not slowed");
@@ -1338,26 +1353,39 @@ Deno.test("level 1 is summer with water and mud, level 2 winter with snow and ic
 });
 
 Deno.test("loose snow splashes, drags like mud and spills the BlueCow", () => {
-  const cross = (level: Level) => {
+  const snowy = trap("snow");
+  const patch = snowy.patches[0]!;
+  const start = patch.p - patch.halfLength, end = patch.p + patch.halfLength;
+  // Speeds compare where the patch ends. The plain ride drops its BlueCow
+  // where the patch would start, so that only the drag differs.
+  const cross = (level: Level, dropAt = Infinity) => {
     let ride = startRide(level), snowed = false, muddy = false;
-    let spilled = false, entered = false;
+    let spilled = false, entered = false, speed = NaN;
     for (let t = 0; t < 6; t += DT) {
+      if (ride.p >= end && Number.isNaN(speed)) speed = ride.speed;
+      if (!entered && ride.p >= dropAt) {
+        entered = true;
+        ride = { ...ride, turbo: 0 };
+      }
       // Topped up until the patch, so that only the patch can empty it.
       const before = entered ? ride : { ...ride, turbo: TURBO_SECONDS };
-      ride = advance(before, { ...IDLE, hard: true }, level, DT);
+      ride = advance(before, autopilot(before, level), level, DT);
       entered ||= ride.water || ride.mud;
       snowed ||= ride.water;
       muddy ||= ride.mud;
       if (entered && ride.turbo === 0) spilled = true;
     }
-    return { speed: ride.speed, snowed, muddy, spilled };
+    return { speed, snowed, muddy, spilled };
   };
-  const plain = cross({ ...cachedLevel(1, NO_FEATURES), obstacles: [] });
-  const snow = cross(trap("snow"));
+  const plain = cross({ ...snowy, patches: [] }, start);
+  const snow = cross(snowy);
   const mud = cross(trap("mud"));
   assert(snow.snowed && !snow.muddy && !plain.snowed, "Snow did not splash");
   assert(snow.spilled && mud.spilled, "Snow or mud kept the BlueCow");
-  assert(snow.speed < plain.speed * 0.9, `Snow did not slow: ${snow.speed}`);
+  assert(
+    snow.speed < plain.speed * 0.9,
+    `Snow ${snow.speed}, plain ${plain.speed}`,
+  );
   assert(
     Math.abs(snow.speed - mud.speed) < 0.01,
     `Snow ${snow.speed}, mud ${mud.speed}`,
@@ -1630,4 +1658,233 @@ Deno.test("a sliding rear wheel sprays snow in winter; a summer turn adds none",
   const winter = slideTurn(2, 20, 1).dust, winterOn = slideTurn(2, 20, 0).dust;
   assert(summer === summerOn, `Summer: ${summer} turning, ${summerOn} not`);
   assert(winter > winterOn * 2, `Winter: ${winter} turning, ${winterOn} not`);
+});
+
+/** Level 1, flat, with one straight gravel road along x = 0 and nothing on it. */
+function flatStraight(): Level {
+  const level = { ...cachedLevel(1, NO_FEATURES), obstacles: [] };
+  const road: Road = {
+    ...level.roads[0]!,
+    halfWidth: 3.5,
+    verge: 20,
+    xAt: () => 0,
+    headingAt: () => 0,
+  };
+  return {
+    ...level,
+    roads: [road],
+    patches: [],
+    runners: [],
+    groundAt: () => 0,
+    nearestRoad: () => road,
+    boundingRoad: () => road,
+  };
+}
+
+const HARD: Input = { ...IDLE, hard: true };
+
+/**
+ * Rides straight ahead `beyond` meters past the road's edge, held at `speed`,
+ * for `seconds` or until a crash, from p = 50 (or from `from`).
+ */
+function rideRough(
+  level: Level,
+  beyond: number,
+  speed: number,
+  seconds: number,
+  from?: Ride,
+): Ride {
+  const road = level.roads[0]!;
+  let ride: Ride = from ??
+    { ...startRide(level), started: true, p: 50, speed };
+  ride = { ...ride, x: road.halfWidth + beyond };
+  for (let i = 0; i < Math.round(seconds / DT) && ride.crash === 0; i++) {
+    ride = advance({ ...ride, speed }, HARD, level, DT);
+  }
+  return ride;
+}
+
+/** Crashes on the flat road, at 20 m/s and 1 m past its edge. */
+function crashed(level = flatStraight()): Ride {
+  const ride = rideRough(level, 1, 20, CRASH_SECONDS + 0.2);
+  assert(ride.crash > 0, "No crash");
+  return ride;
+}
+
+Deno.test("too fast, too long, too far off the road crashes once", () => {
+  const level = flatStraight();
+  const fast = CRASH_SPEED + 0.5;
+  const beyond = CRASH_SHOULDER + 0.1;
+  const crash = rideRough(level, beyond, fast, CRASH_SECONDS + 0.1);
+  assert(crash.crashes === 1, `${crash.crashes} crashes`);
+  assert(crash.crashStage === CRASH_STAGE.thrown);
+  const short = rideRough(level, beyond, fast, CRASH_SECONDS - 0.1);
+  assert(short.crashes === 0 && short.rough > 1.3, `Rough ${short.rough}`);
+  const slow = rideRough(level, beyond, CRASH_SPEED - 0.5, 3);
+  assert(slow.crashes === 0 && slow.rough === 0, "Crashed below CRASH_SPEED");
+  // Just off the road, within the shoulder, is forgiven.
+  const wide = rideRough(level, CRASH_SHOULDER - 0.1, fast, 3);
+  assert(wide.offRoad && wide.crashes === 0 && wide.rough === 0);
+  // A moment back on the road starts the count again.
+  let ride = rideRough(level, beyond, fast, 1);
+  ride = rideRough(level, -1, fast, 0.1, ride);
+  assert(!ride.offRoad && ride.rough === 0, `Rough ${ride.rough} on the road`);
+  ride = rideRough(level, beyond, fast, 1, ride);
+  assert(ride.crashes === 0, "The road did not reset the count");
+});
+
+Deno.test("a crash throws, lays down, stands up and walks back in 3.2 s", () => {
+  const level = flatStraight();
+  let ride: Ride = { ...crashed(level), turbo: TURBO_SECONDS };
+  const start = ride;
+  const stages = [ride.crashStage];
+  let twin = ride;
+  // Every key at once changes nothing in a crash (until the step it ends).
+  const mash: Input = {
+    hard: true,
+    left: true,
+    right: false,
+    brake: true,
+    jump: true,
+  };
+  while (ride.crash > 0 && ride.time - start.time < 10) {
+    assert(ride.speed === 0, `Speed ${ride.speed} in a crash`);
+    ride = advance(ride, HARD, level, DT);
+    twin = advance(twin, mash, level, DT);
+    assert(
+      ride.crash === 0 ||
+        ride.x === twin.x && ride.p === twin.p && ride.crash === twin.crash,
+      "Keys moved the crash",
+    );
+    if (ride.crashStage !== stages[stages.length - 1]) {
+      stages.push(ride.crashStage);
+    }
+  }
+  const { thrown, down, up, back, none } = CRASH_STAGE;
+  assert(
+    stages.join() === [thrown, down, up, back, none].join(),
+    `Stages ${stages}`,
+  );
+  const seconds = ride.time - start.time;
+  assert(Math.abs(seconds - CRASH_TOTAL) < 0.2, `Crashed for ${seconds} s`);
+  assert(ride.turbo === 0, "The BlueCow survived a crash");
+  assert(!ride.offRoad, "Not back on the road");
+  assert(Math.abs(ride.heading) < 0.01, `Heading ${ride.heading}`);
+  assert(
+    Math.abs(ride.speed - CRASH_RESUME_SPEED) < 0.5,
+    `Rode on at ${ride.speed}`,
+  );
+  // And rides on, pedaling.
+  ride = run(ride, level, HARD, 1);
+  assert(ride.speed > CRASH_RESUME_SPEED && ride.crashes === 1);
+});
+
+Deno.test("a crash throws the rider ahead; the bike stops behind him", () => {
+  for (const course of [0, 0.25, -0.25]) {
+    const level = flatStraight();
+    const road = level.roads[0]!;
+    // Off the road on the side it heads to, so that it stays off.
+    const side = course < 0 ? -1 : 1;
+    let ride: Ride = {
+      ...startRide(level),
+      started: true,
+      p: 50,
+      x: side * (road.halfWidth + 1),
+      heading: course,
+      course,
+      speed: 20,
+    };
+    for (let i = 0; i < 200 && ride.crash === 0; i++) {
+      ride = advance({ ...ride, speed: 20 }, IDLE, level, DT);
+    }
+    const w = ride.wreck;
+    assert(ride.crash > 0 && w !== null, `Course ${course}: no crash`);
+    const dx = w.landX - w.x, dp = w.landP - w.p;
+    const ahead = dx * Math.sin(w.course) + dp * Math.cos(w.course);
+    const aside = dx * Math.cos(w.course) - dp * Math.sin(w.course);
+    assert(ahead > 2 && ahead < 3.5, `Course ${course}: ${ahead} m ahead`);
+    assert(
+      Math.abs(aside) < 0.2 * ahead,
+      `Course ${course}: ${aside} m aside`,
+    );
+    // The bike, which the ride follows, never passes the rider.
+    const toward = (x: number, p: number) =>
+      (x - w.x) * Math.sin(w.course) + (p - w.p) * Math.cos(w.course);
+    const rest = toward(w.restX, w.restP);
+    assert(rest > 0 && rest < ahead - 1, `Course ${course}: rests at ${rest}`);
+    while (ride.crash > 0) {
+      assert(
+        toward(ride.x, ride.p) < ahead - 0.5,
+        `Course ${course}: the bike passed the rider at ${ride.crash} s`,
+      );
+      ride = advance(ride, IDLE, level, DT);
+    }
+  }
+});
+
+Deno.test("the jersey flashes before an off-road crash, never on the road", () => {
+  const level = flatStraight();
+  const glows = (rides: (ride: Ride) => Ride) => {
+    const frameOf = createFramer(level);
+    const first = 6; // world, shadow, bike, crank and two wheels
+    let ride: Ride = { ...startRide(level), started: true, p: 50, speed: 20 };
+    const glow = { early: 0, late: 0, frames: 0 };
+    for (let i = 0; i < 120 && ride.crash === 0; i++) {
+      ride = rides(ride);
+      const frame = frameOf(ride, ride.time);
+      for (const name of ["torso", "upperArmRight", "upperArmLeft"] as const) {
+        const g = frame.poses[first + BODY_PARTS.indexOf(name)]!.glow ?? 0;
+        if (g > 0 && ride.rough <= 0.25 * CRASH_SECONDS) glow.early++;
+        if (g > 0 && ride.rough > 0.25 * CRASH_SECONDS) glow.late++;
+      }
+      glow.frames++;
+    }
+    return glow;
+  };
+  const rough = glows((r) =>
+    advance({ ...r, x: 4.5, speed: 20 }, HARD, level, DT)
+  );
+  assert(rough.early === 0, `Flashed ${rough.early} times too early`);
+  assert(rough.late > 10, `Flashed ${rough.late} times`);
+  const road = glows((r) => advance({ ...r, speed: 20 }, HARD, level, DT));
+  assert(road.early + road.late === 0, "Flashed on the road");
+  // A real ride down the course, on the road.
+  const real = cachedLevel(1);
+  const frameOf = createFramer(real);
+  let ride = startRide(real);
+  for (let i = 0; i < 20 * 60; i++) {
+    ride = advance(ride, autopilot(ride, real), real, DT);
+    const frame = frameOf(ride, ride.time);
+    assert(
+      frame.poses.every((pose) => (pose.glow ?? 0) === 0),
+      `Glowed at ${ride.time} s`,
+    );
+  }
+});
+
+// The rough autopilot of the route test runs wide in some fast bends, and may
+// crash there; the careful line keeps to the road and never does.
+Deno.test("the autopilot on a clean line never crashes on any level", () => {
+  const choices = [
+    undefined,
+    (tracks: Road[]) => tracks[0]!,
+    (tracks: Road[]) => tracks[tracks.length - 1]!,
+  ];
+  const failures: string[] = [];
+  for (const number of LEVEL_NUMBERS) {
+    for (let seed = 1; seed <= 20; seed++) {
+      const level = cachedLevel(seed, NO_FEATURES, number);
+      choices.forEach((pick, i) => {
+        const { ride, off } = finish(level, pick, CLEAN_LINES[0]);
+        if (ride.crashes > 0 || !ride.finished) {
+          failures.push(
+            `Level ${number} seed ${seed} route ${i}: ${ride.crashes} crashes, ${
+              off.toFixed(1)
+            } s off the road`,
+          );
+        }
+      });
+    }
+  }
+  assert(failures.length === 0, failures.join("\n"));
 });

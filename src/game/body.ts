@@ -222,3 +222,130 @@ export function poseBody(
   limbs(1, thighR, shinR, upperR, foreR);
   limbs(-1, thighL, shinL, upperL, foreL);
 }
+
+/**
+ * A free pose, off the bike, in the body's own space: x right, y up, -z
+ * forward, from the ground under the hips. Feet and hands are targets,
+ * right then left (x, y, z each).
+ */
+export interface Posture {
+  hipY: number;
+  hipZ: number;
+  lean: number; // the torso, forward
+  head: number; // nod, forward
+  readonly feet: number[];
+  readonly hands: number[];
+}
+
+export const posture = (): Posture => ({
+  hipY: 0,
+  hipZ: 0,
+  lean: 0,
+  head: 0,
+  feet: [0, 0, 0, 0, 0, 0],
+  hands: [0, 0, 0, 0, 0, 0],
+});
+
+/** Moves `out` toward `to` by `w`, 0..1. */
+export function blendPosture(out: Posture, to: Posture, w: number): void {
+  out.hipY += (to.hipY - out.hipY) * w;
+  out.hipZ += (to.hipZ - out.hipZ) * w;
+  out.lean += (to.lean - out.lean) * w;
+  out.head += (to.head - out.head) * w;
+  for (let i = 0; i < 6; i++) {
+    out.feet[i]! += (to.feet[i]! - out.feet[i]!) * w;
+    out.hands[i]! += (to.hands[i]! - out.hands[i]!) * w;
+  }
+}
+
+/** Sitting on the bike, as poseBody poses a calm rider: feet on the pedals. */
+export function seated(out: Posture, crank: number): void {
+  out.hipY = 1.02;
+  out.hipZ = 0.24;
+  out.lean = 0.7;
+  out.head = 0.12;
+  const footY = CRANK_LENGTH * Math.cos(crank);
+  const footZ = -CRANK_LENGTH * Math.sin(crank);
+  for (let k = 0; k < 2; k++) {
+    const side = k === 0 ? 1 : -1;
+    out.feet[3 * k] = side * FOOT_X;
+    out.feet[3 * k + 1] = CRANK_HEIGHT + ANKLE + side * footY;
+    out.feet[3 * k + 2] = side * footZ;
+    out.hands[3 * k] = side * HAND_X;
+    out.hands[3 * k + 1] = HAND_Y;
+    out.hands[3 * k + 2] = HAND_Z;
+  }
+}
+
+/** Sets offsets and angles of the parts from a free pose. */
+export function posePosture(parts: readonly BodyPose[], q: Posture): void {
+  const [
+    torso,
+    head,
+    thighR,
+    thighL,
+    shinR,
+    shinL,
+    upperR,
+    upperL,
+    foreR,
+    foreL,
+  ] = parts;
+  if (
+    !torso || !head || !thighR || !thighL || !shinR || !shinL || !upperR ||
+    !upperL || !foreR || !foreL
+  ) return;
+  const shoulderY = q.hipY + Math.cos(q.lean) * TORSO;
+  const shoulderZ = q.hipZ - Math.sin(q.lean) * TORSO;
+  torso.offsetX = 0;
+  torso.offsetY = q.hipY;
+  torso.offsetZ = q.hipZ;
+  torso.spin = -q.lean;
+  torso.turn = torso.tilt = 0;
+  head.offsetX = 0;
+  head.offsetY = shoulderY + 0.03;
+  head.offsetZ = shoulderZ - 0.03;
+  head.spin = q.head;
+  head.turn = head.tilt = 0;
+  const { feet: f, hands: h } = q;
+  const limbs = (
+    k: number,
+    thigh: BodyPose,
+    shin: BodyPose,
+    upper: BodyPose,
+    fore: BodyPose,
+  ) => {
+    const side = k === 0 ? 1 : -1;
+    const i = 3 * k;
+    reach(
+      thigh,
+      shin,
+      side * HIP_X,
+      q.hipY,
+      q.hipZ,
+      f[i]!,
+      f[i + 1]!,
+      f[i + 2]!,
+      LEG,
+      side * 0.15,
+      0.2,
+      -1,
+    );
+    reach(
+      upper,
+      fore,
+      side * SHOULDER_X,
+      shoulderY,
+      shoulderZ,
+      h[i]!,
+      h[i + 1]!,
+      h[i + 2]!,
+      ARM,
+      side * 0.8,
+      -0.5,
+      0.4,
+    );
+  };
+  limbs(0, thighR, shinR, upperR, foreR);
+  limbs(1, thighL, shinL, upperL, foreL);
+}

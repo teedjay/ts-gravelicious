@@ -53,6 +53,10 @@ The intended rhythm: sprint on flats and climbs, recover on descents.
 - Off the trail: slower and bumpy, steering back is easy.
 - Small obstacles: lose speed and flow, or jump them.
 - Trees and big rocks: a crash, then back on the trail within 1.5 seconds.
+- Off the road too fast for too long (more than 0.5 m past the edge for 1.5 s at
+  80 % of top speed): a crash. The bike wobbles and the jersey flashes red
+  first. The rider is thrown a few meters ahead, the bike slides after him and
+  stops short, and he curses, picks it up and rides on after about 3 seconds.
 
 ## Camera and speed feel
 
@@ -124,8 +128,10 @@ speed and flow.
 
 ## HUD
 
-Time, speed, heart-rate zone, energy and progress. A best time per seed
-**(Proposed)**.
+The clock on top, with a speed bar under it: green to 60 km/h, yellow to 80, red
+to 100, and with the BlueCow it bursts out of its frame. A progress line at the
+bottom shows a small rider moving toward the finish flag. Heart-rate zone,
+energy and a best time per seed **(Proposed)**.
 
 ## Out of scope for now
 

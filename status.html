@@ -96,7 +96,7 @@
   <body>
     <main>
       <h1>Gravelicious status</h1>
-      <p>What each agent is working on, including work done directly in its files. Updated 2026-11-30 16:45 CET.</p>
+      <p>What each agent is working on, including work done directly in its files. Updated 2026-11-30 17:40 CET.</p>
       <div class="table">
         <table>
           <thead>
@@ -114,33 +114,33 @@
               <td>lead-architect</td>
               <td><code>CLAUDE.md</code>, <code>.claude/</code>, <code>.github/</code>, <code>status.html</code>, <code>tools/</code>, <code>src/main.ts</code>, <code>src/contracts.ts</code>, <code>src/index.html</code></td>
               <td><span class="state done">done</span></td>
-              <td>Speed bar and progress bar in the HUD</td>
-              <td>Green/yellow/red speed bar bursting out with BlueCow; progress line with bike and flag</td>
-              <td>2026-11-30 16:45</td>
+              <td>Wire crash, thud and slide sounds</td>
+              <td>Crash clatter, landing thud, slide scrape following the bike</td>
+              <td>2026-11-30 17:25</td>
             </tr>
             <tr>
               <td>gameplay-engineer</td>
               <td><code>src/game/</code></td>
-              <td><span class="state working">working</span></td>
-              <td>Off-road crash: somersault, tumbling bike, get back on</td>
-              <td>Rooster tail of snow puffs and clumps from the rear wheel, from slide 0.05</td>
-              <td>2026-11-30 16:43</td>
+              <td><span class="state done">done</span></td>
+              <td>Crash: 0.5 m margin, throw forward, bike stops short</td>
+              <td>Rider ~3 m ahead along the course; bike slides ~1 m, stops ~1.9 m behind him</td>
+              <td>2026-11-30 17:35</td>
             </tr>
             <tr>
               <td>webgpu-engineer</td>
               <td><code>src/gpu/</code></td>
               <td><span class="state done">done</span></td>
-              <td>Pass FrameState.winter to the shader</td>
-              <td>Seen in the browser</td>
-              <td>2026-11-30 01:15</td>
+              <td>Pose glow: the jersey flashes before a crash</td>
+              <td>Pose.glow mixes a part toward warning red (up.w)</td>
+              <td>2026-11-30 17:03</td>
             </tr>
             <tr>
               <td>shader-artist</td>
               <td><code>src/shaders/</code></td>
               <td><span class="state done">done</span></td>
-              <td>Winter sky, light and fog (uniform right.w)</td>
-              <td>Seen in the browser</td>
-              <td>2026-11-30 01:15</td>
+              <td>Pose glow: the jersey flashes before a crash</td>
+              <td>Pose.glow mixes a part toward warning red (up.w)</td>
+              <td>2026-11-30 17:03</td>
             </tr>
             <tr>
               <td>procedural-graphics-artist</td>
@@ -154,9 +154,9 @@
               <td>sound-designer</td>
               <td><code>src/audio/bus.ts</code>, <code>src/audio/sfx.ts</code></td>
               <td><span class="state done">done</span></td>
-              <td>Ice spin sound</td>
-              <td>playSpin: swooping scrape and whoosh, 0.7 s, panned</td>
-              <td>2026-11-30 14:34</td>
+              <td>Crash slide and fall sound</td>
+              <td>playCrash clatter+oof, playThud, startSlide scrape following speed; winter variants</td>
+              <td>2026-11-30 17:17</td>
             </tr>
             <tr>
               <td>music-composer</td>
@@ -170,9 +170,9 @@
               <td>qa-engineer</td>
               <td><code>tests/</code></td>
               <td><span class="state done">done</span></td>
-              <td>Make the test suite fast again</td>
-              <td>18 s instead of 3 min 35 s; cached levels, 18 ride seeds incl. tight cases</td>
-              <td>2026-11-30 16:06</td>
+              <td>Crash tests; keep pilots on the road</td>
+              <td>Pilots stay on the road; 5 crash tests; 69 of 69 pass</td>
+              <td>2026-11-30 17:40</td>
             </tr>
           </tbody>
         </table>
@@ -193,16 +193,16 @@
           </thead>
           <tbody>
 <!--BUILD-->
+<tr><td>2026-11-30 17:40</td><td>69 of 69 passed (run 2026-11-30 17:40)</td><td>10233</td><td>2070</td><td>143.1 KiB (146,502 bytes)</td><td>224% — over target</td></tr>
+<tr><td>2026-11-30 17:25</td><td>64 of 64 passed (run 2026-11-30 17:25)</td><td>10220</td><td>1822</td><td>143.0 KiB (146,445 bytes)</td><td>223% — over target</td></tr>
+<tr><td>2026-11-30 17:25</td><td>64 of 64 passed (run 2026-11-30 17:25)</td><td>10220</td><td>1822</td><td>143.0 KiB (146,445 bytes)</td><td>223% — over target</td></tr>
+<tr><td>2026-11-30 17:08</td><td>64 of 64 passed (run 2026-11-30 17:03)</td><td>10011</td><td>1822</td><td>140.1 KiB (143,427 bytes)</td><td>219% — over target</td></tr>
+<tr><td>2026-11-30 17:03</td><td>64 of 64 passed (run 2026-11-30 17:03)</td><td>10011</td><td>1822</td><td>140.1 KiB (143,427 bytes)</td><td>219% — over target</td></tr>
+<tr><td>2026-11-30 16:54</td><td>64 of 64 passed (run 2026-11-30 16:54)</td><td>9971</td><td>1822</td><td>139.4 KiB (142,757 bytes)</td><td>218% — over target</td></tr>
 <tr><td>2026-11-30 16:45</td><td>64 of 64 passed (run 2026-11-30 16:45)</td><td>9301</td><td>1822</td><td>131.8 KiB (134,954 bytes)</td><td>206% — over target</td></tr>
 <tr><td>2026-11-30 16:30</td><td>64 of 64 passed (run 2026-11-30 16:30)</td><td>9143</td><td>1822</td><td>128.2 KiB (131,296 bytes)</td><td>200% — over target</td></tr>
 <tr><td>2026-11-30 16:22</td><td>64 of 64 passed (run 2026-11-30 16:08)</td><td>9142</td><td>1822</td><td>128.2 KiB (131,295 bytes)</td><td>200% — over target</td></tr>
 <tr><td>2026-11-30 16:08</td><td>64 of 64 passed (run 2026-11-30 16:08)</td><td>9142</td><td>1822</td><td>128.2 KiB (131,295 bytes)</td><td>200% — over target</td></tr>
-<tr><td>2026-11-30 16:06</td><td>64 of 64 passed (run 2026-11-30 16:06)</td><td>9142</td><td>1822</td><td>128.2 KiB (131,289 bytes)</td><td>200% — over target</td></tr>
-<tr><td>2026-11-30 16:03</td><td>64 of 64 passed (run 2026-11-30 15:55)</td><td>9142</td><td>1795</td><td>128.2 KiB (131,289 bytes)</td><td>200% — over target</td></tr>
-<tr><td>2026-11-30 15:49</td><td>64 of 64 passed (run 2026-11-30 15:49)</td><td>9126</td><td>1772</td><td>128.1 KiB (131,147 bytes)</td><td>200% — over target</td></tr>
-<tr><td>2026-11-30 14:46</td><td>60 of 60 passed (run 2026-11-30 14:45)</td><td>9031</td><td>1642</td><td>126.5 KiB (129,558 bytes)</td><td>198% — over target</td></tr>
-<tr><td>2026-11-30 14:45</td><td>60 of 60 passed (run 2026-11-30 14:45)</td><td>9031</td><td>1642</td><td>126.5 KiB (129,558 bytes)</td><td>198% — over target</td></tr>
-<tr><td>2026-11-30 08:42</td><td>56 of 56 passed (run 2026-11-30 08:42)</td><td>8942</td><td>1462</td><td>125.1 KiB (128,127 bytes)</td><td>196% — over target</td></tr>
 <!--/BUILD-->
           </tbody>
         </table>

@@ -156,6 +156,7 @@ export interface Pose {
   readonly turn: number; // around the bike's up axis, applied after the spin
   readonly tilt: number; // sideways, applied before the spin
   readonly scale: number; // 0 hides the part
+  readonly glow?: number; // 0..1: the part flashes toward a warning red
 }
 
 export interface Camera {
