@@ -266,7 +266,7 @@ const FJORD_ROCKET: Song = (() => {
 })();
 
 /**
- * A golden-hour funk groove in D dorian at 112 BPM for a Tuscan autumn ride:
+ * A golden-hour funk groove in D dorian at 112 BPM for a Provence autumn ride:
  * slap bass with ghost notes, off-beat seventh chords and a lazy, bluesy lead.
  */
 const AUTUMN_BLISS: Song = (() => {

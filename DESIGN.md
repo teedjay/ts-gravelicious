@@ -106,7 +106,7 @@ with a new seed. Start Game always begins at level 1.
 | 1     | Summer | Keys 1-3 pick summer, Norwegian autumn or candy; water and mud     |
 | 2     | Winter | Snow-laden trees, igloos, winter animals and clothes; snow and ice |
 | 3     | Spring | Japanese spring: sakura, temples, torii; forks split both ways     |
-| 4     | Autumn | Tuscan wine hills with a French crowd; water and leaf piles        |
+| 4     | Autumn | Provence wine hills with a French crowd; water and leaf piles      |
 
 In winter the tires grip less, and less still near top speed and with the
 BlueCow: hard turns at speed drift wide, and the rear wheel throws a spray of
@@ -130,19 +130,19 @@ owl, a moon bear, Japanese macaques for the hares, and Shiba Inus for the dogs.
 The sky is soft pink with a snow-capped volcano on the horizon. The Music menu
 has a fifth song, Sakura Rush; the chosen song plays on every level.
 
-Level 4 is a cartoon autumn in the Tuscan wine hills, where a French cycling
-crowd has come to watch: tricolore flags and bunting, berets and striped shirts.
-The gravel is a white limestone road through ochre hills, vineyards in rows,
-cypresses, umbrella pines, olives and maples in gold and rust, with wineries,
-stone farmhouses, barrels, a red tractor, a Vespa, round bales, a hilltop
-village with a bell tower and a pergola where fans taste wine. Forks leave on
-one side with a varied rhythm, as in level 2. Leaf piles take the place of mud:
-they drag and spill the BlueCow like mud, burst up in a cloud of leaves that
-sticks to the screen for a moment, and rustle. Leaves fall on the single tracks
-and are the dirt dust. Animals have French kinds: a red deer stag for the moose,
-a Gallic rooster for the owl, a wild boar for the bear, brown hares, and poodles
-for the dogs. The sky is golden with rolling hills and cypress spikes on the
-horizon; church bells ring at the finish. Its song is Autumn Bliss.
+Level 4 is a cartoon autumn in the wine hills of Provence, where a French
+cycling crowd has come to watch: tricolore flags and bunting, berets and striped
+shirts. The gravel is a white limestone road through ochre hills, vineyards in
+rows, cypresses, umbrella pines, olives and maples in gold and rust, with
+wineries, stone farmhouses, barrels, a red tractor, a Vespa, round bales, a
+hilltop village with a bell tower and a pergola where fans taste wine. Forks
+leave on one side with a varied rhythm, as in level 2. Leaf piles take the place
+of mud: they drag and spill the BlueCow like mud, burst up in a cloud of leaves
+that sticks to the screen for a moment, and rustle. Leaves fall on the single
+tracks and are the dirt dust. Animals have French kinds: a red deer stag for the
+moose, a Gallic rooster for the owl, a wild boar for the bear, brown hares, and
+poodles for the dogs. The sky is golden with rolling hills and cypress spikes on
+the horizon; church bells ring at the finish. Its song is Autumn Bliss.
 
 ## Look
 

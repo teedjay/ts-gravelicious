@@ -212,9 +212,9 @@ Deno.test("the logo has a mesh for every letter", () => {
   assert(letters.every((mesh) => mesh.indices.length > 0));
 });
 
-Deno.test("each theme has its own styles: spring Japanese, autumn Tuscan", () => {
+Deno.test("each theme has its own styles: spring Japanese, autumn Provence", () => {
   assert(STYLES[THEME_STYLES.spring[0]!] === "Japanese spring");
-  assert(STYLES[THEME_STYLES.autumn[0]!] === "Tuscan autumn");
+  assert(STYLES[THEME_STYLES.autumn[0]!] === "Provence autumn");
   const summer = THEME_STYLES.summer.map((style) => STYLES[style]);
   assert(summer.includes("Norwegian autumn"), `Summer: ${summer}`);
   assert(!summer.includes("Golden autumn"), `Summer: ${summer}`);

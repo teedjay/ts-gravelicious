@@ -178,13 +178,13 @@ fn skyFragment(in: Sky) -> @location(0) vec4f {
       color = mix(color, mix(mix(rock, ice, cap), SPRING_HORIZON, 0.35), spring());
     }
   }
-  // In spring the far ridges sink so the volcano stands clear; in autumn, the Tuscan hills.
+  // In spring the far ridges sink so the volcano stands clear; in autumn, the hills of Provence.
   let far = ridge(azimuth, 4.0, 3.0) * mix(mix(0.13, 0.08, spring()), 0.06, autumn()) - 0.03;
   if (ray.y < far) {
     let snow = step(0.075 + 0.03 * noise(vec2f(azimuth * 30.0, 1.0)), ray.y);
     color = mix(vec3f(0.5, 0.68, 0.9), vec3f(0.97, 0.99, 1.0), snow);
   }
-  // Autumn: soft rolling Tuscan hills, faded into the haze, dotted with dark cypress spikes.
+  // Autumn: soft rolling hills of Provence, faded into the haze, dotted with dark cypress spikes.
   if (autumn() > 0.0) {
     let hill = 0.06 * noise(vec2f(azimuth * 5.0, 21.0)) + 0.02 * noise(vec2f(azimuth * 11.0, 23.0)) - 0.01;
     let cell = floor(azimuth * 60.0);

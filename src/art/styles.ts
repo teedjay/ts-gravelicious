@@ -497,7 +497,7 @@ const spring = (): Scenery => {
   };
 };
 
-const tuscany = (): Scenery => {
+const provence = (): Scenery => {
   const GOLD: Vec3 = [1, 0.7, 0.12];
   const AMBER: Vec3 = [0.96, 0.48, 0.08];
   const RUST: Vec3 = [0.78, 0.28, 0.1];
@@ -536,7 +536,7 @@ const tuscany = (): Scenery => {
     dress: "beret",
   };
   return {
-    name: "Tuscan autumn",
+    name: "Provence autumn",
     theme: "autumn",
     // White limestone strade bianche; ochre and terracotta single tracks.
     gravel: [0.92, 0.88, 0.78],
@@ -598,7 +598,7 @@ export const SCENERY: readonly Scenery[] = [
   storybook(),
   winter(),
   spring(),
-  tuscany(),
+  provence(),
 ];
 
 /** Which styles (indices in SCENERY) belong to each theme; the first is default. */

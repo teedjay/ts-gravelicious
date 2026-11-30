@@ -10,6 +10,7 @@ import { drawFamily, drawFan, drawFence, drawFlag } from "./people.ts";
 import { random, type Shape, siteOf, snag } from "./shapes.ts";
 import { SCENERY, type Scenery, THEME_STYLES, type Zones } from "./styles.ts";
 import { torii } from "./spring.ts";
+import { plantVineyards, type Vineyards } from "./vineyard.ts";
 
 const ROW = 2; // meters, matches the level's samples
 const VINE: Vec3 = [0.74, 0.5, 0.12]; // autumn vineyards, row by row
@@ -40,10 +41,21 @@ export { THEME_STYLES };
 export function createWorld(level: Level, style: number): Mesh {
   const b = createBuilder();
   const scenery = SCENERY[style] ?? SCENERY[0]!;
-  terrain(b, level, scenery);
+  // In autumn, vineyards cover the hills, and nothing else grows in them.
+  const vineyards = scenery.theme === "autumn"
+    ? plantVineyards(level)
+    : undefined;
+  terrain(b, level, scenery, vineyards);
   let landmarks = 0;
+  const clear: number[][] = []; // spots the vines keep free: x, p, radius
   for (const prop of level.props) {
     const { kind } = prop;
+    if (kind === "tree" || kind === "bush" || kind === "tuft") {
+      if (vineyards?.has(prop.x, prop.p)) continue;
+    } else if (kind === "landmark") clear.push([prop.x, prop.p, prop.size]);
+    else if (kind !== "rock") {
+      clear.push([prop.x, prop.p, kind === "fence" ? prop.size / 2 : 0.6]);
+    }
     const site = siteOf(b, level, prop);
     const shapes = (zones: Zones<readonly Shape[]>) =>
       zones[random(site, 9) < level.forestAt(prop.p) ? 1 : 0];
@@ -64,6 +76,7 @@ export function createWorld(level: Level, style: number): Mesh {
       list[Math.floor((t + 1) % 1 * list.length)]!(site);
     }
   }
+  vineyards?.draw(b, clear);
   for (const { x, p, radius } of level.obstacles) {
     b.lathe(
       [x, level.groundAt(x, p) - 0.05, -p],
@@ -264,7 +277,12 @@ function ease(t: number): number {
  * Rows across the valley at constant p, so the surface never folds in a bend.
  * Every row has the same columns; those of absent roads collapse.
  */
-function terrain(b: Builder, level: Level, style: Scenery): void {
+function terrain(
+  b: Builder,
+  level: Level,
+  style: Scenery,
+  vineyards: Vineyards | undefined,
+): void {
   let previous: { id: number; x: number }[] = [];
   for (let p = level.from; p <= level.to; p += ROW) {
     const zone = (colors: Zones<Vec3>) =>
@@ -292,16 +310,21 @@ function terrain(b: Builder, level: Level, style: Scenery): void {
         Math.sin(x * 0.17 - p * 0.03);
       return mix(ground, patch, 0.5 + 0.5 * wave);
     };
-    // In autumn, blocks of vineyard rows stripe the far hills, every other
-    // sample a row of vines.
-    const vines = style.theme === "autumn";
+    // In autumn, vineyards: bare soil under the rows, and beyond them blocks
+    // of rows stripe the far hills, every other sample a row of vines.
     const stripe = Math.round(p / ROW) & 1 ? VINE : VINE_SOIL;
-    const outside = (x: number, d: number) =>
-      vines && d > 40 && Math.sin(p * 0.012 + (x > 0 ? 2 : 0)) > 0
+    const center = level.roads[0]!.xAt(p);
+    const outside = (x: number, d: number) => {
+      if (!vineyards || d <= 2) return d > 2 ? wild(x) : verge;
+      const reach = vineyards.reachAt(x, p);
+      const far = Math.abs(x - center);
+      if (reach > 0 && d > 6 && far < reach) {
+        return mix(wild(x), VINE_SOIL, 0.6);
+      }
+      return d > 40 && (reach > 0 || Math.sin(p * 0.012 + (x > 0 ? 2 : 0)) > 0)
         ? mix(wild(x), stripe, 0.7)
-        : d > 2
-        ? wild(x)
-        : verge;
+        : wild(x);
+    };
     const roads = surfaces(level, p);
     const [gravelLeft, gravelRight] = roads[SLOTS.indexOf(0)]!;
     // Dirt fades in with the distance from the gravel, along a ragged line.

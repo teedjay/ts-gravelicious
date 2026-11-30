@@ -1,4 +1,4 @@
-// Shapes for the Tuscan autumn: olives, umbrella pines and vineyards, villas
+// Shapes for the Provence autumn: olives, umbrella pines and vineyards, villas
 // with terracotta roofs, and a French crowd at the wine-tasting table.
 import { CONE, mix, type Vec3 } from "./builder.ts";
 import { bunting, drawPerson, type Festive } from "./people.ts";

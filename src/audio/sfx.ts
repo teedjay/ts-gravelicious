@@ -548,7 +548,7 @@ export function playTempleBell(bus: AudioBus): void {
   }
 }
 
-// Autumn in Tuscany: the roles are played by a brown hare (rabbit), a rooster
+// Autumn in Provence: the roles are played by a brown hare (rabbit), a rooster
 // (owl), a wild boar (bear), a red deer stag (moose) and a poodle (dog). The
 // fans sound as in summer.
 
