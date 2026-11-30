@@ -76,6 +76,8 @@ const hint = document.getElementById("hint")!;
 const fpsLabel = document.getElementById("fps")!;
 const hud = document.getElementById("hud")!;
 const meters = document.getElementById("meters")!;
+const slowDown = document.getElementById("slow")!;
+const SLOW_AFTER = 0.15; // seconds off the road too fast before the warning
 const progressDone = meters.querySelector<HTMLElement>("#progress .done")!;
 const progressRider = meters.querySelector<HTMLElement>("#progress .rider")!;
 const speedBox = document.getElementById("speed")!;
@@ -971,6 +973,12 @@ async function start(): Promise<void> {
       hud.hidden = screen !== "ride";
     }
     meters.hidden = screen !== "ride" || ride.finished;
+    // Fades in while the crash timer runs, and out once the rider slows down
+    // or gets back on the road.
+    slowDown.classList.toggle(
+      "shown",
+      screen === "ride" && ride.rough > SLOW_AFTER && ride.crash === 0,
+    );
     if (!meters.hidden) showMeters(ride, level.length);
     const value = fps(now);
     if (value !== undefined) fpsLabel.textContent = `${value} FPS`;
