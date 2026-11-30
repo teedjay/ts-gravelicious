@@ -207,6 +207,7 @@ export function playStruck(
   const now = context.currentTime;
   const out = place(bus, pan, 1.8); // up front, as loud as hitting a rock
   if (theme === "spring" && springStruck(context, out, now, kind, size)) return;
+  if (theme === "autumn" && autumnStruck(context, out, now, kind, size)) return;
   if (kind === "rabbit") {
     // Two short, high squeaks.
     for (const at of [0, 0.11]) {
@@ -290,6 +291,7 @@ export function playCall(
   const now = context.currentTime;
   const out = place(bus, pan, gain);
   if (theme === "spring" && springCall(context, out, now, kind, size)) return;
+  if (theme === "autumn" && autumnCall(context, out, now, kind, size)) return;
   if (kind === "owl") {
     // Hoo, hoo-hoo: soft, low and breathy.
     for (const [at, length] of [[0, 0.35], [0.5, 0.18], [0.72, 0.4]] as const) {
@@ -543,6 +545,233 @@ export function playTempleBell(bus: AudioBus): void {
     partial.connect(
       envelope(context, out, now, 0.004, 0.05, seconds - 0.06, peak),
     );
+  }
+}
+
+// Autumn in Tuscany: the roles are played by a brown hare (rabbit), a rooster
+// (owl), a wild boar (bear), a red deer stag (moose) and a poodle (dog). The
+// fans sound as in summer.
+
+/** A rooster's "co-co-ri-co": three short syllables and a long, falling one. */
+function cocorico(
+  context: BaseAudioContext,
+  out: AudioNode,
+  start: number,
+  rough: number,
+): void {
+  for (
+    const [at, seconds, from, to] of [
+      [0, 0.09, 620, 680],
+      [0.13, 0.09, 680, 720],
+      [0.26, 0.16, 850, 950],
+      [0.46, 0.5, 980, 640],
+    ] as const
+  ) {
+    voice(context, out, start + at, seconds, [[0, from], [seconds, to]], [
+      1100,
+      2600,
+    ], rough);
+  }
+}
+
+/** An autumn call; false if the kind sounds as in summer. */
+function autumnCall(
+  context: BaseAudioContext,
+  out: AudioNode,
+  now: number,
+  kind: Creature,
+  size: number,
+): boolean {
+  if (kind === "rabbit") {
+    // Brown hare: the thump of a bound, and now and then a thin squeak.
+    const thump = oscillator(context, "sine", now, 0.08, [[0, 130], [
+      0.08,
+      55,
+    ]]);
+    thump.connect(envelope(context, out, now, 0.003, 0.01, 0.07, 0.4));
+    if (Math.random() < 0.3) {
+      const squeak = oscillator(context, "sine", now + 0.1, 0.1, [
+        [0, 1600],
+        [0.04, 2300],
+        [0.1, 1800],
+      ]);
+      squeak.connect(envelope(context, out, now + 0.1, 0.005, 0.03, 0.07, 0.3));
+    }
+  } else if (kind === "owl") {
+    cocorico(context, out, now, 0.03);
+  } else if (kind === "bear") {
+    // Wild boar: a few snuffling grunts.
+    for (const at of [0, 0.22, 0.4]) {
+      voice(context, out, now + at, 0.12, [[0, 110], [0.12, 85]], [
+        350,
+        900,
+      ], 0.2);
+      hiss(context, now + at, 0.1, "lowpass", 700, 2)
+        .connect(envelope(context, out, now + at, 0.01, 0.03, 0.06, 0.3));
+    }
+  } else if (kind === "moose") {
+    // Red deer stag: a deep, rasping roar, swelling and dying away.
+    voice(context, out, now, 1.3, [[0, 95], [0.4, 125], [1.3, 75]], [
+      280,
+      650,
+      1200,
+    ], 0.18);
+    hiss(context, now, 1.3, "bandpass", 500, 1.2)
+      .connect(envelope(context, out, now, 0.15, 0.5, 0.6, 0.25));
+  } else if (kind === "dog") {
+    // Poodle: two quick, sharp yaps; lower when big.
+    const base = 1250 - 500 * size;
+    for (const at of [0, 0.14]) {
+      voice(context, out, now + at, 0.07, [[0, base * 0.9], [
+        0.07,
+        base * 0.7,
+      ]], [base * 1.8, base * 3.4]);
+      const yap = oscillator(context, "triangle", now + at, 0.07, [
+        [0, base],
+        [0.02, base * 1.3],
+        [0.07, base * 0.85],
+      ]);
+      yap.connect(envelope(context, out, now + at, 0.003, 0.02, 0.05, 0.5));
+    }
+  } else return false;
+  return true;
+}
+
+/** An autumn creature hit by the bike; false if it sounds as in summer. */
+function autumnStruck(
+  context: BaseAudioContext,
+  out: AudioNode,
+  now: number,
+  kind: Creature,
+  size: number,
+): boolean {
+  if (kind === "rabbit") {
+    // Brown hare: a piercing, wavering scream.
+    const scream = oscillator(context, "sawtooth", now, 0.5, [
+      [0, 1500],
+      [0.08, 2400],
+      [0.5, 1500],
+    ]);
+    const shake = new OscillatorNode(context, { frequency: 14 });
+    const depth = new GainNode(context, { gain: 120 });
+    shake.connect(depth).connect(scream.frequency);
+    shake.start(now);
+    shake.stop(now + 0.55);
+    const thin = new BiquadFilterNode(context, {
+      type: "bandpass",
+      frequency: 2200,
+      Q: 3,
+    });
+    scream.connect(thin).connect(
+      envelope(context, out, now, 0.01, 0.2, 0.3, 0.6),
+    );
+  } else if (kind === "owl") {
+    // Rooster: an outraged "bok-bok-BAWK" and a flurry of wings.
+    for (
+      const [at, hz, seconds] of [[0, 700, 0.07], [0.1, 750, 0.07], [
+        0.2,
+        1000,
+        0.3,
+      ]] as const
+    ) {
+      voice(context, out, now + at, seconds, [[0, hz], [seconds, hz * 0.8]], [
+        1200,
+        2800,
+      ], 0.08);
+    }
+    whirr(context, out, now + 0.15, 0.6, 21, 0.8);
+  } else if (kind === "bear") {
+    // Wild boar: a shrill, rough squeal.
+    voice(context, out, now, 0.7, [[0, 500], [0.12, 950], [0.7, 600]], [
+      1100,
+      2300,
+    ], 0.1);
+    hiss(context, now, 0.3, "lowpass", 800, 2)
+      .connect(envelope(context, out, now, 0.01, 0.1, 0.2, 0.4));
+  } else if (kind === "moose") {
+    // Red deer stag: two gruff alarm barks.
+    for (const at of [0, 0.3]) {
+      voice(context, out, now + at, 0.18, [[0, 200], [0.18, 140]], [
+        450,
+        900,
+      ], 0.12);
+      hiss(context, now + at, 0.15, "bandpass", 700, 1.5)
+        .connect(envelope(context, out, now + at, 0.005, 0.04, 0.1, 0.5));
+    }
+  } else if (kind === "dog") {
+    // Poodle: a run of high, indignant yelps; lower when big.
+    const base = 1400 - 500 * size;
+    for (const at of [0, 0.1, 0.2, 0.32]) {
+      const yelp = oscillator(context, "triangle", now + at, 0.08, [
+        [0, base * 1.2],
+        [0.02, base * 1.5],
+        [0.08, base],
+      ]);
+      yelp.connect(envelope(context, out, now + at, 0.003, 0.02, 0.06, 0.45));
+    }
+  } else return false;
+  return true;
+}
+
+/**
+ * Italian church bells pealing: three bells swung in turn, each strike a
+ * cluster of bell partials ringing out over about three seconds.
+ */
+export function playChurchBells(bus: AudioBus): void {
+  const { context } = bus;
+  const now = context.currentTime;
+  const out = place(bus, 0, 0.35);
+  const bells = [587, 494, 392]; // D, B, G: high to low, as they swing
+  for (let i = 0; i < 9; i++) {
+    const at = now + i * 0.28 + Math.random() * 0.04;
+    const hz = bells[i % 3]!;
+    const fade = 1 - i / 12;
+    hiss(context, at, 0.03, "bandpass", hz * 4, 2)
+      .connect(envelope(context, out, at, 0.001, 0.005, 0.03, 0.3 * fade));
+    // Hum, prime, minor third, fifth and nominal: the sound of a bell.
+    for (
+      const [ratio, peak, seconds] of [
+        [0.5, 0.25, 2.2],
+        [1, 0.3, 1.6],
+        [1.2, 0.18, 1.2],
+        [1.5, 0.1, 0.9],
+        [2, 0.12, 0.8],
+      ] as const
+    ) {
+      const partial = oscillator(context, "sine", at, seconds, [[
+        0,
+        hz * ratio,
+      ]]);
+      partial.connect(
+        envelope(context, out, at, 0.002, 0.02, seconds - 0.03, peak * fade),
+      );
+    }
+  }
+}
+
+/** Riding into a pile of dry leaves: a crisp, crackling rustle. */
+export function playRustle(bus: AudioBus): void {
+  const { context } = bus;
+  const now = context.currentTime;
+  const out = place(bus, 0, 0.8);
+  const swish = hiss(context, now, 0.5, "bandpass", 3000, 0.8);
+  swish.frequency.exponentialRampToValueAtTime(1800, now + 0.5);
+  swish.connect(envelope(context, out, now, 0.02, 0.12, 0.35, 0.35));
+  // Crackles: leaves snapping and crumbling.
+  for (let i = 0; i < 16; i++) {
+    const at = now + Math.random() * 0.45;
+    hiss(context, at, 0.02, "bandpass", 2000 + Math.random() * 4500, 3)
+      .connect(
+        envelope(
+          context,
+          out,
+          at,
+          0.001,
+          0.003,
+          0.02,
+          0.3 + Math.random() * 0.4,
+        ),
+      );
   }
 }
 

@@ -4,6 +4,7 @@ import type { Vec3 } from "./builder.ts";
 import type { Festive } from "./people.ts";
 import * as s from "./shapes.ts";
 import * as j from "./spring.ts";
+import * as a from "./autumn.ts";
 
 /** On the bare mountain, and in the forest. */
 export type Zones<T> = readonly [T, T];
@@ -153,7 +154,7 @@ const autumn = (): Scenery => {
   const ling = s.cushion(PLUM, CRIMSON, [1, 0.55, 0.4]);
   const straw = s.grass(STRAW, [1, 0.88, 0.5]);
   return {
-    name: "Golden autumn",
+    name: "Norwegian autumn",
     theme: "summer",
     gravel: [0.86, 0.82, 0.8],
     center: [0.74, 0.62, 0.42],
@@ -496,12 +497,108 @@ const spring = (): Scenery => {
   };
 };
 
+const tuscany = (): Scenery => {
+  const GOLD: Vec3 = [1, 0.7, 0.12];
+  const AMBER: Vec3 = [0.96, 0.48, 0.08];
+  const RUST: Vec3 = [0.78, 0.28, 0.1];
+  const CRIMSON: Vec3 = [0.8, 0.12, 0.1];
+  const CYPRESS: Vec3 = [0.1, 0.28, 0.14];
+  const OLIVE: Vec3 = [0.5, 0.58, 0.36];
+  const SAGE: Vec3 = [0.62, 0.68, 0.5];
+  const STRAW: Vec3 = [0.92, 0.76, 0.4];
+  const LIMESTONE: Vec3 = [0.88, 0.82, 0.68];
+  const STUCCO: Vec3 = [0.96, 0.82, 0.56];
+  const OCHRE: Vec3 = [0.86, 0.6, 0.3];
+  const TERRACOTTA: Vec3 = [0.8, 0.36, 0.2];
+  const BLUE: Vec3 = [0.08, 0.22, 0.62];
+  const NAVY: Vec3 = [0.1, 0.14, 0.36];
+  const GRAPES: readonly Vec3[] = [[0.36, 0.12, 0.36], [0.9, 0.78, 0.3]];
+  const VINES: readonly Vec3[] = [GOLD, AMBER, RUST, [0.6, 0.6, 0.2]];
+  const DARK_BARK: Vec3 = [0.34, 0.26, 0.2];
+  const cypress = s.cypress(DARK_BARK, [CYPRESS, [0.14, 0.32, 0.16]], [
+    0.2,
+    0.42,
+    0.2,
+  ]);
+  const pine = a.umbrellaPine(BARK, [[0.18, 0.4, 0.2], [0.24, 0.44, 0.18]]);
+  const olive = a.olive(DARK_BARK, [OLIVE, SAGE]);
+  const maple = j.maple(BARK, [CRIMSON, GOLD, AMBER]);
+  const chestnut = s.round(BARK, [GOLD, RUST, AMBER], 3);
+  const oak = a.olive(BARK, [RUST, GOLD, [0.7, 0.5, 0.15]], 1.25);
+  const vines = a.vines(VINES, GRAPES);
+  const rosemary = s.dome(SAGE, OLIVE, [0.6, 0.5, 0.9], true);
+  const straw = s.grass(STRAW, [1, 0.88, 0.55]);
+  const leaves = s.cushion(RUST, AMBER, GOLD);
+  const festive: Festive = {
+    flag: [BLUE, WHITE, RED], // the tricolore, in vertical stripes
+    shirts: [WHITE, NAVY, RED, [1, 0.8, 0.2], [0.2, 0.6, 0.3], BLUE],
+    fence: [0.62, 0.44, 0.28],
+    dress: "beret",
+  };
+  return {
+    name: "Tuscan autumn",
+    theme: "autumn",
+    // White limestone strade bianche; ochre and terracotta single tracks.
+    gravel: [0.92, 0.88, 0.78],
+    center: [0.84, 0.78, 0.58],
+    dirt: [0.72, 0.42, 0.22],
+    verge: [[0.86, 0.72, 0.36], [0.78, 0.6, 0.28]],
+    ground: [[0.76, 0.62, 0.32], [0.52, 0.48, 0.22]],
+    patch: [[0.8, 0.42, 0.18], [0.72, 0.32, 0.12]], // fallen leaves
+    tree: [[cypress, olive, pine, cypress, maple], [
+      chestnut,
+      oak,
+      cypress,
+      maple,
+      chestnut,
+      pine,
+    ]],
+    bush: [
+      [vines, rosemary, s.thicket([GOLD, AMBER], true), vines],
+      [s.fern(RUST, GOLD), s.thicket([RUST, CRIMSON, GOLD], true), rosemary],
+    ],
+    tuft: [
+      [straw, s.flowers([[0.6, 0.5, 0.9]], 0.08, 0.22), leaves],
+      [leaves, s.toadstools([0.55, 0.32, 0.16]), straw, s.grass(RUST, GOLD)],
+    ],
+    rock: [
+      [s.boulder(LIMESTONE, WHITE), s.slab(LIMESTONE, [0.8, 0.72, 0.5])],
+      [s.boulder(LIMESTONE, OLIVE), s.slab(LIMESTONE, GOLD)],
+    ],
+    landmarks: [
+      [
+        a.vineyard(VINES, GRAPES),
+        a.villa(STUCCO, TERRACOTTA, [0.24, 0.4, 0.26], cypress),
+        a.bales(STRAW),
+        a.pergola(VINES, GRAPES[0]!, festive),
+        a.tractor(RED, [1, 0.82, 0.2]),
+        s.cabin(LIMESTONE, TERRACOTTA, STUCCO, GOLD), // a stone farmhouse
+        a.sunflowers([0.5, 0.42, 0.2], [0.3, 0.2, 0.12], [0.8, 0.56, 0.16]),
+        a.cellar([0.6, 0.36, 0.2], GRAPES),
+        a.vespa([0.56, 0.84, 0.76]),
+        a.well(LIMESTONE, TERRACOTTA),
+      ],
+      [
+        a.village(OCHRE, [STUCCO, LIMESTONE, OCHRE], TERRACOTTA),
+        a.avenue(cypress, [0.92, 0.88, 0.78]),
+        a.chapel(STUCCO, TERRACOTTA, [0.8, 0.62, 0.2], cypress),
+        a.snail(LIMESTONE, [0.7, 0.42, 0.2], [0.72, 0.66, 0.5]),
+        s.stump(BARK, [0.55, 0.32, 0.16]), // porcini
+        a.cellar([0.5, 0.3, 0.18], GRAPES),
+      ],
+    ],
+    festive,
+    pole: s.pole(RED, WHITE, RED, WHITE, RED, WHITE),
+  };
+};
+
 export const SCENERY: readonly Scenery[] = [
   fjell(),
   autumn(),
   storybook(),
   winter(),
   spring(),
+  tuscany(),
 ];
 
 /** Which styles (indices in SCENERY) belong to each theme; the first is default. */
@@ -509,4 +606,5 @@ export const THEME_STYLES: Readonly<Record<Theme, readonly number[]>> = {
   summer: [0, 1, 2],
   winter: [3],
   spring: [4],
+  autumn: [5],
 };

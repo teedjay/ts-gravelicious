@@ -109,7 +109,7 @@ export interface Ride {
   readonly grace: number; // seconds until obstacles can hit again
   readonly struck: readonly Struck[]; // runners hit so far
   readonly water: boolean; // splashing through a puddle or loose snow
-  readonly mud: boolean; // riding through mud (not snow, which drags as much)
+  readonly mud: boolean; // in mud or leaves (not snow, which drags as much)
   readonly ice: boolean; // sliding on ice
   readonly spin: number; // radians left of a spin on ice, 2π down to 0
   readonly spinWay: number; // 1 spins to the right, -1 to the left
@@ -638,8 +638,8 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
     }
   }
 
-  // Water splashes for free; mud drags; loose snow splashes and drags like
-  // mud; ice slides.
+  // Water splashes for free; mud and leaf piles drag; loose snow splashes and
+  // drags like mud; ice slides.
   let water = false, mud = false, snow = false, ice = false;
   if (gap < CONTACT) {
     const gravel = level.roads[0]!;
@@ -652,7 +652,7 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
         if (patch.kind === "water") water = true;
         else if (patch.kind === "snow") water = snow = true;
         else if (patch.kind === "ice") ice = true;
-        else mud = true;
+        else mud = true; // mud or leaves
       }
     }
   }

@@ -108,6 +108,8 @@ export function createLevel(
 ): Level {
   const theme = LEVELS[number - 1]?.theme ?? "summer";
   const winter = theme === "winter";
+  // What lies in the mud slot: loose snow in winter, leaf piles in autumn.
+  const mud = winter ? "snow" : theme === "autumn" ? "leaves" : "mud";
   // Every fork sends a track off on each side of the gravel.
   const split = LEVELS[number - 1]?.split ?? false;
   // Level 1 keeps its classic, even rhythm; later levels vary theirs.
@@ -612,14 +614,15 @@ export function createLevel(
       ? 0
       : (wet() < 0.5 ? -1 : 1) * (GRAVEL_HALF_WIDTH - halfWidth + 0.4);
     allPatches.push({
-      kind: i % 2 === 0 ? winter ? "ice" : "water" : winter ? "snow" : "mud",
+      kind: i % 2 === 0 ? winter ? "ice" : "water" : mud,
       p,
       lateral,
       halfLength: wetBetween(3, 5),
       halfWidth,
     });
   }
-  // Ice takes the place of water, and loose snow, which drags, that of mud.
+  // Ice takes the place of water; loose snow or leaf piles, which drag, that
+  // of mud.
   const patches = allPatches.filter((patch) =>
     patch.kind === "water" || patch.kind === "ice"
       ? features.water

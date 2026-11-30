@@ -6,13 +6,14 @@ import { type Builder, mix, type Vec3 } from "./builder.ts";
  * Field, border and cross of the flags; shirts and fences match the style.
  * Dressed for the cold, people wear puffy jackets, scarves and bobble hats; in
  * yukata, robes with a sash. Yukata also brings carp streamers for flags, hand
- * fans for pennants, picnic tarps and bamboo fences.
+ * fans for pennants, picnic tarps and bamboo fences. With berets come striped
+ * shirts, flags in vertical stripes, and tasting tables under bunting.
  */
 export interface Festive {
   readonly flag: readonly [Vec3, Vec3, Vec3];
   readonly shirts: readonly Vec3[];
   readonly fence: Vec3;
-  readonly dress?: "cold" | "yukata";
+  readonly dress?: "cold" | "yukata" | "beret";
 }
 
 const SKINS: readonly Vec3[] = [
@@ -41,6 +42,10 @@ const CARP: readonly Vec3[] = [
   [0.2, 0.4, 0.9],
 ];
 const TARP: Vec3 = [0.2, 0.45, 0.9];
+const NAVY: Vec3 = [0.1, 0.14, 0.36];
+const BERETS: readonly Vec3[] = [[0.1, 0.1, 0.12], NAVY, [0.7, 0.1, 0.14]];
+const BERET = [0.7, 0, 1, 0.4, 0.6, 0.9, 0, 1];
+const BOTTLE = [1, 0, 1, 0.6, 0.35, 0.75, 0.35, 1];
 
 const pick = <T>(list: readonly T[], t: number): T =>
   list[Math.floor((t % 1) * list.length)]!;
@@ -67,7 +72,9 @@ export function drawPerson(
   cheering: boolean,
 ): void {
   const h = height;
-  const shirt = pick(style.shirts, look * 7.3);
+  const beret = style.dress === "beret";
+  const striped = beret && look * 3 % 1 < 0.5; // a marinière
+  const shirt = striped ? WOOL : pick(style.shirts, look * 7.3);
   const skin = pick(SKINS, look * 3.7);
   const trousers = pick(TROUSERS, look * 13);
   const body = cheering ? packMotion(MOTION.hop, 1, look) : 0;
@@ -85,6 +92,9 @@ export function drawPerson(
     (cold ? 0.29 : robe ? 0.24 : 0.22) * h,
     shirt,
   );
+  for (const y of striped ? [0.52, 0.62, 0.72] : []) {
+    b.beam(place(0, y * h, 0), place(0, (y + 0.04) * h, 0), 0.23 * h, NAVY);
+  }
   if (robe) { // the sash
     const sash = pick(style.shirts, look * 5.1 + 0.5);
     b.beam(place(0, 0.5 * h, 0), place(0, 0.58 * h, 0), 0.25 * h, sash);
@@ -97,6 +107,9 @@ export function drawPerson(
     b.beam(place(0, 0.77 * h, 0), place(0, 0.83 * h, 0), 0.2 * h, hat);
     b.lathe(place(0, 0.9 * h, 0), HEAD, 0.105 * h, 0.14 * h, 6, hat);
     b.lathe(place(0, 1.02 * h, 0), HEAD, 0.05 * h, 0.07 * h, 5, WOOL);
+  } else if (beret) {
+    const color = pick(BERETS, look * 5.1);
+    b.lathe(place(0, 0.94 * h, 0), BERET, 0.12 * h, 0.08 * h, 7, color);
   } else b.lathe(place(0, 0.93 * h, 0), HEAD, 0.1 * h, 0.1 * h, 6, hat);
   const hands = cold ? hat : skin; // mittens
   for (const side of [-1, 1]) {
@@ -153,26 +166,34 @@ function pennant(b: Builder, hand: Vec3, look: number, style: Festive): void {
     0.34,
     style.flag,
     (u) => packMotion(MOTION.cheer, 0.1 + 0.2 * u, look),
+    style.dress === "beret",
   );
 }
 
 const COLUMNS = [0, 0.27, 0.32, 0.41, 0.46, 0.73, 1];
 const ROWS = [0, 0.36, 0.43, 0.57, 0.64, 1];
+const THIRDS = [0, 1 / 3, 2 / 3, 1];
 
-/** A cross flag hanging from its top corner along +x; visible from both sides. */
+/**
+ * A cross flag, or one in three vertical stripes, hanging from its top corner
+ * along +x; visible from both sides.
+ */
 function cloth(
   b: Builder,
   [x, y, z]: Vec3,
   width: number,
   height: number,
-  [field, border, cross]: Festive["flag"],
+  flag: Festive["flag"],
   motion: (u: number) => number,
-  columns = COLUMNS,
-  rows = ROWS,
+  stripes: boolean,
 ): void {
+  const [field, border, cross] = flag;
+  const columns = stripes ? THIRDS : COLUMNS, rows = stripes ? [0, 1] : ROWS;
   for (let i = 0; i < columns.length - 1; i++) {
     for (let j = 0; j < rows.length - 1; j++) {
-      const color = i === 2 || j === 2
+      const color = stripes
+        ? flag[i]!
+        : i === 2 || j === 2
         ? cross
         : (i >= 1 && i <= 3) || (j >= 1 && j <= 3)
         ? border
@@ -229,6 +250,14 @@ export function drawFamily(
     );
     b.face(tarp, TARP);
     b.face(tarp.toReversed(), TARP);
+  }
+  if (style.dress === "beret") { // a tasting table under bunting
+    for (const x of [-2.3, 1.7]) {
+      b.beam(place(x, -0.2, 0.5), place(x, 2.4, 0.5), 0.08, style.fence);
+    }
+    bunting(b, place(-2.3, 2.3, 0.5), place(1.7, 2.3, 0.5), style.flag);
+    b.beam(place(0.1, 0, -0.8), place(0.1, 0.8, -0.8), 0.7, WOOL);
+    b.lathe(place(0.2, 0.8, -0.8), BOTTLE, 0.06, 0.34, 5, [0.5, 0.05, 0.14]);
   }
   drawPerson(b, beside(-0.8), size, variant, style, false);
   drawPerson(b, beside(0.1), size * 0.6, variant * 3 % 1, style, true);
@@ -289,6 +318,7 @@ export function drawFlag(
     h * 0.26,
     style.flag,
     (u) => packMotion(MOTION.flap, 0.45 * u, prop.variant),
+    style.dress === "beret",
   );
   b.move(0);
 }
@@ -365,4 +395,29 @@ function streamer(
   ];
   b.face(fin, color);
   b.face(fin.toReversed(), color);
+}
+
+/** A string of pennants between two points, seen from both sides. */
+export function bunting(
+  b: Builder,
+  from: Vec3,
+  to: Vec3,
+  colors: readonly Vec3[],
+): void {
+  b.beam(from, to, 0.03, WOOL);
+  const at = (t: number, down: number): Vec3 => [
+    from[0] + (to[0] - from[0]) * t,
+    from[1] + (to[1] - from[1]) * t - down,
+    from[2] + (to[2] - from[2]) * t,
+  ];
+  for (let i = 0; i < 8; i++) {
+    const pennant = [
+      at(i / 8 + 0.01, 0),
+      at((i + 1) / 8 - 0.01, 0),
+      at((i + 0.5) / 8, 0.35),
+    ];
+    const color = colors[i % colors.length]!;
+    b.face(pennant, color);
+    b.face(pennant.toReversed(), color);
+  }
 }

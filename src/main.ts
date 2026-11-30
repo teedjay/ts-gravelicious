@@ -21,12 +21,14 @@ import {
 import {
   type BrakeSound,
   playCall,
+  playChurchBells,
   playCrash,
   playHit,
   playIce,
   playJump,
   playLand,
   playPoof,
+  playRustle,
   playSpin,
   playSplash,
   playSquelch,
@@ -128,6 +130,7 @@ const THEME_SONGS: Readonly<Record<Theme, string>> = {
   summer: "Summer Breeze",
   winter: "Black Ice",
   spring: "Sakura Rush",
+  autumn: "Autumn Bliss",
 };
 const songOf = (theme: Theme): number =>
   Math.max(0, SONGS.findIndex((tune) => tune.name === THEME_SONGS[theme]));
@@ -173,7 +176,11 @@ function playEvents(before: Ride, after: Ride, theme: Theme): void {
       if (theme === "winter") playPoof(audio, strength);
       else playSplash(audio, strength);
     }
-    if (after.mud && !before.mud) playSquelch(audio);
+    if (after.mud && !before.mud) {
+      // In autumn the mud is a pile of dry leaves.
+      if (theme === "autumn") playRustle(audio);
+      else playSquelch(audio);
+    }
     if (after.ice && !before.ice) playIce(audio);
     if (after.spin > 0 && before.spin === 0) playSpin(audio);
     if (after.jumps > before.jumps) playJump(audio);
@@ -261,7 +268,7 @@ const features: { -readonly [K in keyof Features]: boolean } = {
 const FEATURE_LABELS: readonly (readonly [keyof Features, string])[] = [
   ["animals", "Forest animals"],
   ["water", "Water & ice"],
-  ["mud", "Mud & snow"],
+  ["mud", "Mud, snow & leaves"],
   ["fans", "Crazy fans"],
   ["dogs", "Loose dogs"],
 ];
@@ -315,12 +322,25 @@ const SKIDS = ["SKRRRT!", "SCREEECH!", "SKIDDD!", "ERRRK!"];
 const SPARKS_PER_SECOND = 28;
 const DROP_MS = 1800;
 
-/** Water drops on the lens that run down and fade; or clumps of snow. */
-function splashScreen(snow: boolean): void {
-  for (let i = 0; i < 14; i++) {
+const LEAF_COLORS = ["#e8641c", "#c8321e", "#f2b01e", "#a5461e", "#d98a1a"];
+
+/**
+ * Water drops on the lens that run down and fade; or clumps of snow; or a few
+ * autumn leaves that stick for a moment and slide off.
+ */
+function splashScreen(kind: "water" | "snow" | "leaf"): void {
+  const leaf = kind === "leaf";
+  for (let i = 0; i < (leaf ? 9 : 14); i++) {
     const drop = document.createElement("div");
-    drop.className = snow ? "drop snow" : "drop";
-    const size = 40 + Math.random() * 140;
+    drop.className = kind === "water" ? "drop" : `drop ${kind}`;
+    const size = leaf ? 34 + Math.random() * 56 : 40 + Math.random() * 140;
+    if (leaf) {
+      drop.style.setProperty(
+        "--leaf",
+        LEAF_COLORS[Math.floor(Math.random() * LEAF_COLORS.length)]!,
+      );
+      drop.style.rotate = `${Math.random() * 360}deg`;
+    }
     drop.style.width = drop.style.height = `${size}px`;
     drop.style.left = `${Math.random() * 100}%`;
     drop.style.top = `${15 + Math.random() * 75}%`;
@@ -334,7 +354,7 @@ function splashScreen(snow: boolean): void {
 const SNOWFLAKES = 60;
 
 /**
- * Light snow, or cherry petals in spring, that falls over the screen while the
+ * Light snow, cherry petals in spring or leaves in autumn, that falls over the screen while the
  * rider is in the forest.
  */
 function createSnowfall(): HTMLElement {
@@ -361,7 +381,12 @@ async function start(): Promise<void> {
   let number = 1; // the level, in LEVELS
   let level = createLevel(seed, features, number);
   // The chosen style of each theme, as an index in THEME_STYLES.
-  const looks: Record<Theme, number> = { summer: 0, winter: 0, spring: 0 };
+  const looks: Record<Theme, number> = {
+    summer: 0,
+    winter: 0,
+    spring: 0,
+    autumn: 0,
+  };
   const styleOf = (theme: Theme) => THEME_STYLES[theme][looks[theme]]!;
   let style = styleOf(level.theme);
   const snowfall = createSnowfall();
@@ -429,6 +454,7 @@ async function start(): Promise<void> {
       if (audio) {
         playFanfare(audio);
         if (level.theme === "spring") playTempleBell(audio);
+        if (level.theme === "autumn") playChurchBells(audio);
       }
     } catch (error) {
       console.warn("Audio unavailable:", error);
@@ -962,9 +988,16 @@ async function start(): Promise<void> {
     }
     if (ride.finished && !before.finished) celebrate(true);
     fire.hidden = !ride.finished || ride.afterFinish < FIRE_AFTER;
-    if (ride.water && !before.water) splashScreen(level.theme === "winter");
-    // A little snow, or in spring cherry petals, falls on the single tracks.
+    if (ride.water && !before.water) {
+      splashScreen(level.theme === "winter" ? "snow" : "water");
+    }
+    if (ride.mud && !before.mud && level.theme === "autumn") {
+      splashScreen("leaf");
+    }
+    // A little snow, cherry petals in spring or leaves in autumn, falls on the
+    // single tracks.
     snowfall.classList.toggle("petals", level.theme === "spring");
+    snowfall.classList.toggle("leaves", level.theme === "autumn");
     snowfall.classList.toggle(
       "falling",
       level.theme !== "summer" && screen === "ride" &&

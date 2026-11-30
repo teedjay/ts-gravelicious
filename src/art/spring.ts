@@ -30,7 +30,12 @@ const POST = [1, 0, 1, 1, 0, 1]; // a prism with a lid
 const CAP = [0, 0, 1, 0, 0.75, 0.6, 0, 1];
 
 /** The same site, moved and resized: for a shape that stands beside another. */
-const moved = (site: Site, x: number, z: number, size = site.size): Site => {
+export const moved = (
+  site: Site,
+  x: number,
+  z: number,
+  size = site.size,
+): Site => {
   const center = site.on(x, 0, z);
   const up = center[1] - site.center[1];
   return {

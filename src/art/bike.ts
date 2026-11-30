@@ -147,24 +147,39 @@ export function createDust(style: number): Mesh[] {
       puff([0.6, 0.84, 1], 0.35),
     ];
   }
+  const autumn = scenery.theme === "autumn";
   return [
     puff(scenery.gravel, 0.45),
-    scenery.theme === "spring" ? petals() : puff(scenery.dirt, 0.45),
+    scenery.theme === "spring"
+      ? flecks(PETALS)
+      : autumn
+      ? flecks(LEAVES)
+      : puff(scenery.dirt, 0.45),
     puff(WATER, 0.3),
-    puff(MUD, 0.05),
+    autumn ? flecks(LEAVES) : puff(MUD, 0.05),
   ];
 }
 
 const PINK: Vec3 = [1, 0.62, 0.78];
+const PETALS = [0, 0.25, 0.5].map((t) => mix(PINK, WHITE, t));
+const LEAVES: readonly Vec3[] = [
+  [0.95, 0.45, 0.08],
+  [0.82, 0.18, 0.08],
+  [1, 0.74, 0.14],
+  [0.5, 0.28, 0.12],
+];
 
-/** Cherry petals drifting in a unit-sized cloud, pink on both sides. */
-function petals(): Mesh {
+/**
+ * Cherry petals or leaves drifting in a unit-sized cloud, colored on both
+ * sides, a little darker underneath.
+ */
+function flecks(colors: readonly Vec3[]): Mesh {
   const b = createBuilder();
   for (let i = 0; i < 6; i++) {
     const a = i * 2.4, r = 0.3 + 0.05 * (i % 3), y = (i % 3 - 1) * 0.2;
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     const tilt = i % 2 ? 0.08 : -0.08;
-    const color = mix(PINK, WHITE, (i % 3) * 0.25);
+    const color = colors[i % colors.length]!;
     const petal: Vec3[] = [
       [x + 0.14, y + tilt, z],
       [x, y, z - 0.09],
@@ -172,7 +187,7 @@ function petals(): Mesh {
       [x, y, z + 0.09],
     ];
     b.face(petal, color);
-    b.face(petal.toReversed(), mix(color, PINK, 0.5));
+    b.face(petal.toReversed(), mix(color, colors[0]!, 0.5));
   }
   return b.build();
 }

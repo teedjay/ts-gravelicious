@@ -114,6 +114,16 @@ Deno.test("meshes are finite, and the terrain faces up", () => {
           THEME_STYLES.spring[0]!,
         )
       ),
+      // Autumn: the level 4 valley with its leaf piles, and the autumn animals.
+      createWorld(createLevel(1, undefined, 4), THEME_STYLES.autumn[0]!),
+      ...(["rabbit", "owl", "bear", "moose", "fan", "dog"] as const).map((
+        kind,
+      ) =>
+        createRunner(
+          { ...createLevel(1, undefined, 4).runners[0]!, kind },
+          THEME_STYLES.autumn[0]!,
+        )
+      ),
     ]
   ) {
     assert(mesh.vertices.every(Number.isFinite));
@@ -202,8 +212,12 @@ Deno.test("the logo has a mesh for every letter", () => {
   assert(letters.every((mesh) => mesh.indices.length > 0));
 });
 
-Deno.test("each theme has its own styles, and spring is Japanese", () => {
+Deno.test("each theme has its own styles: spring Japanese, autumn Tuscan", () => {
   assert(STYLES[THEME_STYLES.spring[0]!] === "Japanese spring");
+  assert(STYLES[THEME_STYLES.autumn[0]!] === "Tuscan autumn");
+  const summer = THEME_STYLES.summer.map((style) => STYLES[style]);
+  assert(summer.includes("Norwegian autumn"), `Summer: ${summer}`);
+  assert(!summer.includes("Golden autumn"), `Summer: ${summer}`);
   const all = Object.values(THEME_STYLES).flat();
   assert(new Set(all).size === all.length);
   assert(all.every((style) => style >= 0 && style < STYLES.length));

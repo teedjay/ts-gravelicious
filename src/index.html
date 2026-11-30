@@ -746,6 +746,20 @@
       backdrop-filter: blur(2px);
       animation-duration: 2.4s;
     }
+    /* Autumn leaves stuck to the lens: a leaf with a midrib that slides off. */
+    .drop.leaf {
+      border-radius: 0 85% 0 85%;
+      background: linear-gradient(
+        135deg,
+        transparent 48%,
+        rgba(90, 40, 10, 0.55) 49% 51%,
+        transparent 52%
+      ),
+        var(--leaf);
+      box-shadow: inset -4px -4px 0 rgba(0, 0, 0, 0.15);
+      backdrop-filter: none;
+      animation-duration: 1.5s;
+    }
     /* Light snowfall in the winter forest. */
     #snow {
       position: fixed;
@@ -773,6 +787,21 @@
       border-radius: 80% 0;
       box-shadow: 0 0 2px rgba(255, 140, 180, 0.6);
       animation-name: fall, tumble;
+    }
+    /* In autumn they are leaves, bigger and slower, that sway wide and spin. */
+    #snow.leaves .flake {
+      background: linear-gradient(135deg, #f2b01e, #e8641c 55%, #b8341e);
+      border-radius: 0 80%;
+      box-shadow: none;
+      scale: 1.8;
+      animation-name: fall, tumble;
+      animation-duration: 9s, 5s;
+    }
+    #snow.leaves .flake:nth-child(3n) {
+      background: #c8321e;
+    }
+    #snow.leaves .flake:nth-child(3n + 1) {
+      background: #d98a1a;
     }
     @keyframes fall {
       to {

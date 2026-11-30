@@ -313,6 +313,7 @@ const turned =
     );
   };
 export const flame = turned(FLAME, 0.2, true);
+export const cypress = turned(FLAME, 0.09, true);
 export const gumdrop = turned(GUMDROP, 0.2, false);
 export const swirl = turned(SWIRL, 0.215, false);
 

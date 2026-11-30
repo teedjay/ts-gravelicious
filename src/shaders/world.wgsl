@@ -5,7 +5,7 @@ struct Uniforms {
   right: vec4f, // xyz: screen right, scaled by the half width of the view; w: winter 0..1
   up: vec4f, // xyz: screen up, scaled by the half height of the view; w: warning glow 0..1
   forward: vec4f, // xyz: view direction, w: time in seconds
-  extra: vec4f, // x: spring 0..1, yzw: unused
+  extra: vec4f, // x: spring 0..1, y: autumn 0..1, zw: unused
 }
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -18,12 +18,18 @@ const WINTER_ZENITH = vec3f(0.36, 0.58, 0.86);
 // Spring: a creamy pink horizon under a soft, pale blue.
 const SPRING_HORIZON = vec3f(1.0, 0.87, 0.85);
 const SPRING_ZENITH = vec3f(0.5, 0.72, 0.94);
+// Autumn: a golden horizon under a warm, soft blue.
+const AUTUMN_HORIZON = vec3f(1.0, 0.85, 0.6);
+const AUTUMN_ZENITH = vec3f(0.48, 0.66, 0.88);
 
 const WARNING = vec3f(1.0, 0.1, 0.05);
 
 fn winter() -> f32 { return u.right.w; }
 fn spring() -> f32 { return u.extra.x; }
-fn horizon() -> vec3f { return mix(mix(HORIZON, WINTER_HORIZON, winter()), SPRING_HORIZON, spring()); }
+fn autumn() -> f32 { return u.extra.y; }
+fn horizon() -> vec3f {
+  return mix(mix(mix(HORIZON, WINTER_HORIZON, winter()), SPRING_HORIZON, spring()), AUTUMN_HORIZON, autumn());
+}
 
 struct Varyings {
   @builtin(position) position: vec4f,
@@ -93,7 +99,8 @@ fn fragmentMain(in: Varyings) -> @location(0) vec4f {
   let dark = mix(vec3f(0.5, 0.58, 0.8), vec3f(0.56, 0.66, 0.92), winter());
   let half = vec3f(0.8, 0.84, 0.92);
   // Low winter sun: the light turns colder, the shadows bluer.
-  let bright = mix(vec3f(1.1, 1.06, 0.96), vec3f(1.06, 1.06, 1.08), winter());
+  // Autumn: a low golden sun.
+  let bright = mix(mix(vec3f(1.1, 1.06, 0.96), vec3f(1.06, 1.06, 1.08), winter()), vec3f(1.16, 1.02, 0.84), autumn());
   let band = select(select(dark, half, light > 0.15), bright, light > 0.55);
 
   // Blocky patches on the ground make speed visible; they fade before they shimmer.
@@ -105,9 +112,10 @@ fn fragmentMain(in: Varyings) -> @location(0) vec4f {
   let forest = mix(vec3f(1.0), mix(vec3f(0.46, 0.58, 0.62), vec3f(1.15, 1.08, 0.8), fleck), shade);
 
   let fog = 1.0 - exp(-distance * (0.0022 + 0.006 * shade));
-  let deep = mix(mix(vec3f(0.2, 0.42, 0.42), vec3f(0.6, 0.7, 0.8), winter()), vec3f(0.42, 0.55, 0.46), spring());
-  // Spring haze: the pink horizon with a touch of young green.
-  let haze = mix(horizon(), vec3f(0.84, 0.9, 0.78), 0.3 * spring());
+  let deep = mix(mix(mix(vec3f(0.2, 0.42, 0.42), vec3f(0.6, 0.7, 0.8), winter()), vec3f(0.42, 0.55, 0.46), spring()),
+    vec3f(0.4, 0.36, 0.22), autumn());
+  // Spring haze: the pink horizon with a touch of young green. Autumn haze: amber.
+  let haze = mix(mix(horizon(), vec3f(0.84, 0.9, 0.78), 0.3 * spring()), vec3f(0.96, 0.7, 0.42), 0.3 * autumn());
   let fogColor = mix(haze, deep, shade * 0.8);
   // A part in danger flashes a hot warning red that ignores the shade.
   let color = mix(in.color * (band + patches) * forest, WARNING, u.up.w);
@@ -139,7 +147,7 @@ fn ridge(azimuth: f32, scale: f32, seed: f32) -> f32 {
 @fragment
 fn skyFragment(in: Sky) -> @location(0) vec4f {
   let ray = normalize(in.ray);
-  let zenith = mix(mix(ZENITH, WINTER_ZENITH, winter()), SPRING_ZENITH, spring());
+  let zenith = mix(mix(mix(ZENITH, WINTER_ZENITH, winter()), SPRING_ZENITH, spring()), AUTUMN_ZENITH, autumn());
   var color = mix(horizon(), zenith, smoothstep(0.0, 0.55, ray.y));
 
   // Sun with a flat glow
@@ -170,17 +178,31 @@ fn skyFragment(in: Sky) -> @location(0) vec4f {
       color = mix(color, mix(mix(rock, ice, cap), SPRING_HORIZON, 0.35), spring());
     }
   }
-  // In spring the far ridges sink so the volcano stands clear.
-  let far = ridge(azimuth, 4.0, 3.0) * mix(0.13, 0.08, spring()) - 0.03;
+  // In spring the far ridges sink so the volcano stands clear; in autumn, the Tuscan hills.
+  let far = ridge(azimuth, 4.0, 3.0) * mix(mix(0.13, 0.08, spring()), 0.06, autumn()) - 0.03;
   if (ray.y < far) {
     let snow = step(0.075 + 0.03 * noise(vec2f(azimuth * 30.0, 1.0)), ray.y);
     color = mix(vec3f(0.5, 0.68, 0.9), vec3f(0.97, 0.99, 1.0), snow);
   }
-  let near = ridge(azimuth, 6.0, 17.0) * 0.075 - 0.03;
+  // Autumn: soft rolling Tuscan hills, faded into the haze, dotted with dark cypress spikes.
+  if (autumn() > 0.0) {
+    let hill = 0.06 * noise(vec2f(azimuth * 5.0, 21.0)) + 0.02 * noise(vec2f(azimuth * 11.0, 23.0)) - 0.01;
+    let cell = floor(azimuth * 60.0);
+    let x = abs(fract(azimuth * 60.0) - 0.5) * 4.0;
+    let tall = select(0.0, 0.015 + 0.025 * hash(vec2f(cell, 7.0)), hash(vec2f(cell, 3.0)) > 0.62);
+    if (ray.y < hill) {
+      let slope = mix(vec3f(0.78, 0.66, 0.38), vec3f(0.62, 0.56, 0.32), smoothstep(hill - 0.04, hill, ray.y));
+      color = mix(color, mix(slope, AUTUMN_HORIZON, 0.35), autumn());
+    } else if (ray.y < hill + tall * (1.0 - x)) {
+      color = mix(color, mix(vec3f(0.18, 0.24, 0.14), AUTUMN_HORIZON, 0.25), autumn());
+    }
+  }
+  // In autumn the near ridges sink and turn olive.
+  let near = ridge(azimuth, 6.0, 17.0) * mix(0.075, 0.045, autumn()) - 0.03;
   if (ray.y < near) {
     // In winter the near hills are white too, with blue shadows low down.
     let frost = mix(vec3f(0.62, 0.74, 0.9), vec3f(0.93, 0.96, 1.0), smoothstep(near - 0.04, near, ray.y));
-    color = mix(vec3f(0.42, 0.66, 0.78), frost, winter());
+    color = mix(mix(vec3f(0.42, 0.66, 0.78), frost, winter()), vec3f(0.5, 0.5, 0.3), autumn());
   }
   let haze = 1.0 - smoothstep(-0.3, 0.02, ray.y);
   color = mix(color, horizon(), haze);

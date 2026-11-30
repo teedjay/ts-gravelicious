@@ -68,10 +68,12 @@ export const ALL_FEATURES: Features = {
  * Something lying on the gravel: an ellipse along it, never its whole width.
  * Water splashes; mud drags and spills the BlueCow. Winter swaps them for
  * ice, where steering at speed spins the bike, and loose snow, which drags
- * like mud and splashes like water. Spring uses water and mud.
+ * like mud and splashes like water. Spring uses water and mud. Autumn swaps
+ * mud for leaf piles, which drag and spill the BlueCow like mud and burst up
+ * in a cloud of leaves.
  */
 export interface Patch {
-  readonly kind: "water" | "mud" | "snow" | "ice";
+  readonly kind: "water" | "mud" | "snow" | "ice" | "leaves";
   readonly p: number;
   readonly lateral: number; // meters right of the gravel's center
   readonly halfLength: number; // along the road
@@ -113,7 +115,7 @@ export interface Road {
 }
 
 /** The look and weather of a level. */
-export type Theme = "summer" | "winter" | "spring";
+export type Theme = "summer" | "winter" | "spring" | "autumn";
 
 /**
  * The levels in the order they are played; level n is LEVELS[n - 1]. In a
@@ -128,6 +130,7 @@ export const LEVELS: readonly {
   { name: "Level 1", theme: "summer", split: false },
   { name: "Level 2", theme: "winter", split: false },
   { name: "Level 3", theme: "spring", split: true },
+  { name: "Level 4", theme: "autumn", split: false },
 ];
 
 export interface Level {
@@ -182,8 +185,8 @@ export interface Camera {
 export interface FrameState {
   readonly time: number; // seconds on a clock that never stops, for animation
   readonly shade: number; // 0 open .. 1 deep forest
-  readonly winter: number; // 0 summer light .. 1 cold winter light and sky
-  readonly spring: number; // 0 .. 1 Japanese spring light and sky
+  /** The level's light and sky; the renderer turns it into shader weights. */
+  readonly theme: Theme;
   readonly camera: Camera;
   /**
    * One per mesh, in this order: world, shadow, bike, crank, rear and front
@@ -197,7 +200,7 @@ export interface FrameState {
 
 /**
  * In winter: powder snow, packed snow, loose snow and ice chips. In spring the
- * dirt dust is cherry petals.
+ * dirt dust is cherry petals. In autumn the dirt and mud dust are leaves.
  */
 export const DUSTS = ["gravel", "dirt", "water", "mud"] as const;
 export const DUST_COUNT = 100; // per kind of dust

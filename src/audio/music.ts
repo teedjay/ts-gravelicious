@@ -266,10 +266,10 @@ const FJORD_ROCKET: Song = (() => {
 })();
 
 /**
- * A late-night funk groove in D dorian at 112 BPM: slap bass with ghost
- * notes, off-beat seventh chords and a lazy, bluesy lead.
+ * A golden-hour funk groove in D dorian at 112 BPM for a Tuscan autumn ride:
+ * slap bass with ghost notes, off-beat seventh chords and a lazy, bluesy lead.
  */
-const MIDNIGHT_MOOSE: Song = (() => {
+const AUTUMN_BLISS: Song = (() => {
   const verse: readonly Phrase[] = [
     [[2, 74, 2], [4, 77, 1], [5, 79, 1], [6, 81, 3], [10, 79, 1], [11, 77, 1], [
       12,
@@ -301,7 +301,7 @@ const MIDNIGHT_MOOSE: Song = (() => {
     86,
     8,
   ]];
-  const howl: Phrase = [
+  const glow: Phrase = [
     [0, 89, 4],
     [4, 86, 2],
     [6, 84, 2],
@@ -311,10 +311,10 @@ const MIDNIGHT_MOOSE: Song = (() => {
     [14, 74, 2],
   ];
   return {
-    name: "Midnight Moose",
+    name: "Autumn Bliss",
     bpm: 112,
     voices: CHIP,
-    // Dm7 G7 Dm7 G7, Bbmaj7 C7 Dm7 Dm7, twice; the second time it howls.
+    // Dm7 G7 Dm7 G7, Bbmaj7 C7 Dm7 Dm7, twice; the second time it glows.
     harmony: bars<readonly [number, Chord]>(
       [38, MINOR7],
       [43, DOMINANT7],
@@ -333,7 +333,7 @@ const MIDNIGHT_MOOSE: Song = (() => {
       [38, MINOR7],
       [38, MINOR7],
     ),
-    melody: [...verse, home, tumble, ...verse, rise, howl],
+    melody: [...verse, home, tumble, ...verse, rise, glow],
     // Slap and pop: the root, octave pops, the seventh and fifth for funk.
     bass: [
       0,
@@ -563,7 +563,7 @@ export const SONGS: readonly Song[] = [
   SUMMER_BREEZE,
   BLACK_ICE,
   SAKURA_RUSH,
-  MIDNIGHT_MOOSE,
+  AUTUMN_BLISS,
   FJORD_ROCKET,
 ];
 

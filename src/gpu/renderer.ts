@@ -185,6 +185,9 @@ export async function createRenderer(
       perspective(projectionMatrix, camera.fovY, aspect, 0.3, 1500);
       view(viewMatrix, camera);
       multiply(viewProjection, projectionMatrix, viewMatrix);
+      const winter = state.theme === "winter" ? 1 : 0;
+      const spring = state.theme === "spring" ? 1 : 0;
+      const autumn = state.theme === "autumn" ? 1 : 0;
       for (let i = 0; i < objects.length; i++) {
         const object = objects[i]!;
         object.uniforms.set(viewProjection, 0);
@@ -193,10 +196,11 @@ export async function createRenderer(
         object.uniforms[33] = camera.y;
         object.uniforms[34] = camera.z;
         object.uniforms[35] = state.shade;
-        object.uniforms[39] = state.winter; // right.w
+        object.uniforms[39] = winter; // right.w
         object.uniforms[43] = poses[i]!.glow ?? 0; // up.w
         object.uniforms[47] = state.time; // every mesh animates, not just the world
-        object.uniforms[48] = state.spring; // extra.x
+        object.uniforms[48] = spring; // extra.x
+        object.uniforms[49] = autumn; // extra.y
       }
       // The sky draws with the first object's uniforms. The rows of the view
       // matrix are the camera's axes.

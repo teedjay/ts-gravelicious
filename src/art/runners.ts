@@ -8,6 +8,7 @@ import {
   type Theme,
 } from "../contracts.ts";
 import { type Builder, createBuilder, mix, type Vec3 } from "./builder.ts";
+import { BALL as ROUND, spike } from "./shapes.ts";
 import { SCENERY } from "./styles.ts";
 
 const WHITE: Vec3 = [1, 1, 1];
@@ -51,10 +52,13 @@ function eyes(b: Builder, y: number, z: number, apart: number, size: number) {
 }
 
 /** Hops come from the game; the ears and tail twitch. */
-function rabbit(b: Builder, variant: number, cold: boolean): void {
-  // In winter, a white mountain hare.
+function rabbit(b: Builder, variant: number, theme: Theme): void {
+  // In winter, a white mountain hare; in autumn, a brown hare.
+  const cold = theme === "winter", hare = theme === "autumn";
   const fur = cold
     ? mix([0.95, 0.96, 1], [0.86, 0.88, 0.94], variant)
+    : hare
+    ? mix([0.64, 0.44, 0.26], [0.56, 0.38, 0.22], variant)
     : mix([0.6, 0.48, 0.38], [0.78, 0.74, 0.7], variant);
   b.beam([0, 0.22, 0.14], [0, 0.26, -0.1], 0.3, fur);
   b.beam([0, 0.3, -0.12], [0, 0.36, -0.3], 0.2, fur);
@@ -69,15 +73,16 @@ function rabbit(b: Builder, variant: number, cold: boolean): void {
     limb(
       b,
       [x, 0.42, -0.18],
-      [x * 1.6, 0.68, -0.14],
+      [x * 1.6, hare ? 0.76 : 0.68, -0.14],
       0.06,
-      cold ? mix(fur, BLACK, 0.3) : fur, // dark-tipped ears in winter
+      cold || hare ? mix(fur, BLACK, 0.3) : fur, // dark-tipped ears
       packMotion(MOTION.wag, 0.05, variant + x),
     );
   }
 }
 
 function bear(b: Builder, variant: number, theme: Theme): void {
+  if (theme === "autumn") return boar(b, variant);
   // In winter, a polar bear: creamy white, with a longer neck. In spring, a
   // black moon bear with a white crescent on its chest.
   const cold = theme === "winter", moon = theme === "spring";
@@ -281,9 +286,11 @@ function fan(b: Builder, variant: number, style: number): void {
   const h = 1.6 + variant * 0.3;
   const { theme } = SCENERY[style]!;
   const cold = theme === "winter", happi = theme === "spring";
+  const beret = theme === "autumn";
   const shirts = SCENERY[style]!.festive.shirts;
-  const shirt =
-    shirts[Math.floor(variant * 7.3 * shirts.length) % shirts.length]!;
+  const shirt = beret
+    ? WHITE
+    : shirts[Math.floor(variant * 7.3 * shirts.length) % shirts.length]!;
   const skin = SKINS[Math.floor(variant * 37) % SKINS.length]!;
   const pants = PANTS[Math.floor(variant * 13) % PANTS.length]!;
   const step = (phase: number) => packMotion(MOTION.wag, 0.14, variant + phase);
@@ -297,6 +304,9 @@ function fan(b: Builder, variant: number, style: number): void {
     (cold ? 0.3 : happi ? 0.24 : 0.22) * h,
     shirt,
   );
+  for (const y of beret ? [0.5, 0.6, 0.7] : []) { // a marinière
+    b.beam([0, y * h, 0], [0, (y + 0.04) * h, 0], 0.23 * h, [0.1, 0.14, 0.36]);
+  }
   if (happi) { // the white collar of a happi coat
     for (const x of [-0.05, 0.05]) {
       b.beam(
@@ -337,6 +347,9 @@ function fan(b: Builder, variant: number, style: number): void {
     b.lathe([0, h * 0.9, 0], [1, 0, 1, 1], 0.1 * h, 0.035 * h, 7, WHITE);
     b.beam([0, 0.92 * h, -0.1 * h], [0, 0.92 * h, -0.11 * h], 0.03 * h, RED);
     b.beam([0, 0.92 * h, 0.09 * h], [0, 0.86 * h, 0.16 * h], 0.03 * h, WHITE);
+  } else if (beret) {
+    const hat = [0.7, 0, 1, 0.4, 0.6, 0.9, 0, 1];
+    b.lathe([0, h * 0.94, 0], hat, 0.13 * h, 0.08 * h, 7, BLACK);
   } else {
     b.lathe([0, h * 0.9, 0], BALL, 0.3, 0.4, 7, wig, mix(wig, WHITE, 0.4));
   }
@@ -496,18 +509,21 @@ export function createRunner(runner: Runner | undefined, style: number): Mesh {
     // Each theme has its own kinds of the same animals.
     const theme = SCENERY[style]!.theme;
     const cold = theme === "winter", spring = theme === "spring";
+    const autumn = theme === "autumn";
     if (kind === "rabbit") {
       if (spring) macaque(b, variant);
-      else rabbit(b, variant, cold);
+      else rabbit(b, variant, theme);
     } else if (kind === "bear") bear(b, variant, theme);
     else if (kind === "moose") {
-      if (spring) deer(b, variant);
+      if (spring || autumn) deer(b, variant, autumn);
       else moose(b, variant, cold);
     } else if (kind === "owl") {
-      if (spring) pheasant(b, variant);
+      if (spring || autumn) pheasant(b, variant, autumn);
       else owl(b, variant, cold);
-    } else if (kind === "dog") dog(b, variant, theme);
-    else fan(b, variant, style);
+    } else if (kind === "dog") {
+      if (autumn) poodle(b, variant);
+      else dog(b, variant, theme);
+    } else fan(b, variant, style);
   } else {
     b.face([[0, 0, 0], [0.001, 0, 0], [0, 0, -0.001]], WHITE); // never empty
   }
@@ -531,9 +547,14 @@ function macaque(b: Builder, variant: number): void {
   b.beam([0, 0.4, 0.25], [0, 0.44, 0.32], 0.06, fur); // a stubby tail
 }
 
-/** A sika deer: red-brown with white spots and a white rump. */
-function deer(b: Builder, variant: number): void {
-  const coat = mix([0.66, 0.38, 0.2], [0.56, 0.32, 0.2], variant);
+/**
+ * A sika deer: red-brown with white spots and a white rump. A red deer stag
+ * has no spots, but big antlers.
+ */
+function deer(b: Builder, variant: number, stag: boolean): void {
+  const coat = stag
+    ? mix([0.54, 0.3, 0.16], [0.46, 0.26, 0.15], variant)
+    : mix([0.66, 0.38, 0.2], [0.56, 0.32, 0.2], variant);
   const spot: Vec3 = [0.97, 0.94, 0.86];
   const antler: Vec3 = [0.86, 0.78, 0.6];
   b.beam([0, 1, 0.45], [0, 1.05, -0.45], 0.5, coat);
@@ -543,11 +564,22 @@ function deer(b: Builder, variant: number): void {
   b.beam([0, 1.4, -0.88], [0, 1.39, -0.91], 0.08, BLACK);
   for (const side of [-1, 1]) {
     b.beam([side * 0.08, 1.55, -0.6], [side * 0.24, 1.6, -0.58], 0.07, coat);
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < (stag ? 0 : 5); i++) {
       const z = -0.32 + i * 0.16, y = 1.06 + (i % 2) * 0.1;
       b.beam([side * 0.24, y, z], [side * 0.26, y, z], 0.06, spot);
     }
-    if (variant < 0.5) { // a stag
+    if (stag) {
+      const s = side;
+      b.beam([s * 0.06, 1.55, -0.62], [s * 0.3, 2.15, -0.5], 0.05, antler);
+      b.beam([s * 0.3, 2.15, -0.5], [s * 0.42, 2.55, -0.6], 0.045, antler);
+      for (
+        const [x, y, z, X, Y, Z] of [
+          [0.1, 1.68, -0.6, 0.14, 1.8, -0.84],
+          [0.21, 1.9, -0.55, 0.28, 2.05, -0.78],
+          [0.34, 2.3, -0.54, 0.52, 2.5, -0.46],
+        ] as const
+      ) b.beam([s * x, y, z], [s * X, Y, Z], 0.035, antler);
+    } else if (variant < 0.5) { // a stag
       b.beam(
         [side * 0.06, 1.55, -0.62],
         [side * 0.16, 1.9, -0.55],
@@ -561,19 +593,31 @@ function deer(b: Builder, variant: number): void {
   eyes(b, 1.5, -0.8, 0.08, 0.04);
 }
 
-/** A green pheasant with a long tail and a red face; wings beat. */
-function pheasant(b: Builder, variant: number): void {
-  const green = mix([0.12, 0.42, 0.3], [0.18, 0.48, 0.24], variant);
-  const neck: Vec3 = [0.18, 0.22, 0.5];
+/**
+ * A green pheasant with a long tail and a red face, or the Gallic rooster with
+ * golden hackles, a red comb and a dark sickle tail; wings beat.
+ */
+function pheasant(b: Builder, variant: number, rooster: boolean): void {
+  const green = rooster
+    ? mix([0.74, 0.26, 0.1], [0.62, 0.2, 0.1], variant)
+    : mix([0.12, 0.42, 0.3], [0.18, 0.48, 0.24], variant);
+  const neck: Vec3 = rooster ? [1, 0.62, 0.18] : [0.18, 0.22, 0.5];
   b.beam([0, -0.05, 0.18], [0, 0, -0.15], 0.26, green);
   b.beam([0, 0, -0.15], [0, 0.28, -0.24], 0.12, neck);
   b.beam([0, 0.3, -0.22], [0, 0.32, -0.36], 0.1, neck);
   b.beam([0, 0.28, -0.3], [0, 0.35, -0.33], 0.11, RED); // the wattle
   b.beam([0, 0.31, -0.36], [0, 0.3, -0.42], 0.04, [0.9, 0.8, 0.5]);
   eyes(b, 0.34, -0.33, 0.045, 0.025);
-  b.beam([0, 0, 0.15], [0, 0.08, 0.8], 0.07, [0.5, 0.44, 0.3]); // the tail
+  if (rooster) {
+    b.beam([0, 0.4, -0.26], [0, 0.44, -0.4], 0.07, RED); // the comb
+    const tail: Vec3 = [0.08, 0.2, 0.16];
+    b.beam([0, 0, 0.15], [0, 0.45, 0.4], 0.1, tail);
+    b.beam([0, 0.45, 0.4], [0, 0.3, 0.6], 0.08, tail);
+    b.beam([0, 0.02, 0.2], [0, 0.3, 0.5], 0.07, mix(tail, WHITE, 0.15));
+  } else b.beam([0, 0, 0.15], [0, 0.08, 0.8], 0.07, [0.5, 0.44, 0.3]);
   for (const x of [-0.05, 0.05]) {
-    b.beam([x, -0.12, 0], [x, -0.32, 0.02], 0.04, [0.75, 0.6, 0.55]);
+    const leg: Vec3 = rooster ? [0.95, 0.75, 0.2] : [0.75, 0.6, 0.55];
+    b.beam([x, -0.12, 0], [x, -0.32, 0.02], 0.04, leg);
   }
   for (const side of [-1, 1]) {
     limb(
@@ -585,4 +629,105 @@ function pheasant(b: Builder, variant: number): void {
       packMotion(MOTION.beat, 0.4, variant),
     );
   }
+}
+
+// Autumn
+
+/** A wild boar: bristly, with a wedge of a snout, tusks and a mane. */
+function boar(b: Builder, variant: number): void {
+  const fur = mix([0.32, 0.24, 0.18], [0.42, 0.31, 0.22], variant);
+  const dark = mix(fur, BLACK, 0.45);
+  b.beam([0, 0.56, 0.45], [0, 0.6, -0.35], 0.6, fur);
+  b.beam([0, 0.62, -0.35], [0, 0.52, -0.7], 0.44, fur);
+  b.beam([0, 0.5, -0.7], [0, 0.44, -0.92], 0.24, fur);
+  b.beam([0, 0.44, -0.92], [0, 0.44, -0.96], 0.18, [0.62, 0.45, 0.42]);
+  for (const side of [-1, 1]) {
+    spike(b, [side * 0.1, 0.38, -0.82], [side * 0.15, 0.56, -0.9], 0.03, WHITE);
+    b.beam([side * 0.13, 0.8, -0.45], [side * 0.18, 0.95, -0.42], 0.08, dark);
+  }
+  for (let i = 0; i < 6; i++) { // the mane, along the back
+    const z = -0.5 + i * 0.16;
+    spike(
+      b,
+      [0, 0.82 + (i < 3 ? 0.02 : 0), z],
+      [0, 1.02 - i * 0.02, z + 0.08],
+      0.07,
+      dark,
+    );
+  }
+  legs(b, 0.17, -0.25, 0.32, 0.3, 0.11, dark, 0.3, variant);
+  eyes(b, 0.68, -0.74, 0.12, 0.04);
+  b.move(packMotion(MOTION.wag, 0.12, variant));
+  b.beam([0, 0.7, 0.74], [0, 0.5, 0.82], 0.04, dark);
+  b.move(0);
+}
+
+// Poodles: white, apricot and black.
+const POODLES: readonly Vec3[] = [
+  [0.97, 0.95, 0.92],
+  [0.94, 0.68, 0.42],
+  [0.14, 0.12, 0.14],
+];
+
+/** A poodle in a show clip: pompoms on its feet, hips, tail and head. */
+function poodle(b: Builder, variant: number): void {
+  const coat = POODLES[Math.floor(variant * 23) % POODLES.length]!;
+  const s = 0.6 + 0.5 * variant, top = 0.45 * s;
+  const puff = (x: number, y: number, z: number, r: number) =>
+    b.lathe([x, y, z], ROUND, r * s, r * s, 6, coat);
+  b.beam([0, top, 0.22 * s], [0, top + 0.02 * s, -0.2 * s], 0.15 * s, coat);
+  puff(0, top + 0.03 * s, -0.18 * s, 0.17); // the mane
+  puff(0, top + 0.02 * s, 0.22 * s, 0.1); // the hips
+  b.beam(
+    [0, top + 0.1 * s, -0.24 * s],
+    [0, top + 0.32 * s, -0.32 * s],
+    0.09 * s,
+    coat,
+  );
+  puff(0, top + 0.4 * s, -0.34 * s, 0.11); // the head
+  puff(0, top + 0.53 * s, -0.33 * s, 0.08); // the topknot
+  for (const x of [-0.1, 0.1]) puff(x * s, top + 0.3 * s, -0.32 * s, 0.07); // ears
+  b.beam(
+    [0, top + 0.37 * s, -0.42 * s],
+    [0, top + 0.33 * s, -0.56 * s],
+    0.07 * s,
+    coat,
+  );
+  b.beam(
+    [0, top + 0.34 * s, -0.56 * s],
+    [0, top + 0.34 * s, -0.58 * s],
+    0.04 * s,
+    NOSE,
+  );
+  eyes(b, top + 0.44 * s, -0.44 * s, 0.045 * s, 0.03 * s);
+  for (const side of [-1, 1]) {
+    for (const [z, phase] of [[-0.16, 0], [0.18, 0.5]] as const) {
+      const swing = packMotion(
+        MOTION.wag,
+        0.16 * s,
+        variant + phase + side * 0.1,
+      );
+      const foot: Vec3 = [side * 0.07 * s, 0.06 * s, z * s];
+      limb(
+        b,
+        [side * 0.07 * s, top - 0.04 * s, z * s],
+        foot,
+        0.05 * s,
+        coat,
+        swing,
+      );
+      b.move(swing);
+      puff(foot[0], foot[1], foot[2], 0.07);
+      b.move(0);
+    }
+  }
+  b.move(packMotion(MOTION.wag, 0.25 * s, variant * 3));
+  b.beam(
+    [0, top + 0.04 * s, 0.24 * s],
+    [0, top + 0.28 * s, 0.36 * s],
+    0.04 * s,
+    coat,
+  );
+  puff(0, top + 0.3 * s, 0.37 * s, 0.08);
+  b.move(0);
 }

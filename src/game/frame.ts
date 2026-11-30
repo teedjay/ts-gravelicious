@@ -51,6 +51,12 @@ const NEAR = 5; // meters from the camera where dust starts to shrink
 const WATER = DUSTS.indexOf("water");
 const SLIDE_SHOWS = 0.05; // Ride.slide from which the tire throws snow
 const MUD = DUSTS.indexOf("mud");
+const DIRT = DUSTS.indexOf("dirt");
+// Autumn leaves, from leaf piles or the dirt: they flutter down slowly.
+const LEAF_FALL = 3; // m/s² of gravity on a leaf
+const LEAF_AIR = 1.2; // per second, of air drag on a falling leaf
+const LEAF_SWAY = 0.7; // m/s a tumbling leaf drifts sideways
+const LEAF_AGING = 0.45; // times the usual aging: leaves hang in the air
 const RUSH = 45; // m/s that speed lines add in turbo
 const BURST_SECONDS = 2; // of turbo speed lines at full strength
 const BURST_FADE = 0.8; // seconds to fade back to normal lines
@@ -125,6 +131,7 @@ export function createFramer(
   level: Level,
 ): (ride: Ride, time: number, title?: number) => FrameState {
   const winter = level.theme === "winter";
+  const autumn = level.theme === "autumn";
   const world = pose(), shadow = pose();
   const bikeFrame = pose(), crank = pose(), rear = pose(), front = pose();
   crank.offsetY = CRANK_HEIGHT;
@@ -331,8 +338,14 @@ export function createFramer(
         if (i % 2 === 0) emit(ride, WATER, false, 0.8, 0.35, 6, 3.5);
       }
     }
-    // Mud: explodes in all directions on the way in, then keeps flying.
-    if (ride.mud && !last.mud) {
+    // Leaf piles: burst up in a light cloud of leaves that flutter down.
+    if (ride.mud && !last.mud && autumn) {
+      for (let i = 0; i < 26; i++) {
+        emit(ride, MUD, true, 0.2, 0.15, 5, 8, LEAF_AGING);
+        if (i % 3 === 0) emit(ride, MUD, false, 0.4, 0.2, 3.5, 2.5, LEAF_AGING);
+      }
+    } else if (ride.mud && !last.mud) {
+      // Mud: explodes in all directions on the way in, then keeps flying.
       for (let i = 0; i < 22; i++) {
         emit(ride, MUD, true, 0.2, 0.15, 9, 7);
         if (i % 3 === 0) emit(ride, MUD, false, 0.45, 0.2, 5, 2);
@@ -353,6 +366,8 @@ export function createFramer(
       } else if (ride.water) {
         emit(ride, WATER, true, 0.18, 0.4, 6, 5 + 5 * fast);
         if (wetDebt % 3 < 1) emit(ride, WATER, false, 0.55, 0.3, 4, 2.5);
+      } else if (ride.mud && autumn) {
+        emit(ride, MUD, true, 0.14, 0.3, 3.5, 5 + 2 * fast, LEAF_AGING);
       } else if (ride.mud) emit(ride, MUD, true, 0.14, 0.25, 6, 4 + 2 * fast);
       // A spin sprays ice chips to all sides.
       else if (spinning) emit(ride, MUD, true, 0.12, 0.4, 8, 3 + 3 * fast);
@@ -376,8 +391,10 @@ export function createFramer(
       }
     }
 
-    for (const pool of pools) {
-      for (const d of pool) {
+    for (let kind = 0; kind < pools.length; kind++) {
+      // Leaves (not their clouds) fall slowly, tumbling and drifting.
+      const leaves = autumn && (kind === MUD || kind === DIRT);
+      for (const d of pools[kind]!) {
         if (d.age >= 1) {
           d.scale = 0;
           continue;
@@ -387,10 +404,16 @@ export function createFramer(
         d.vx *= drag;
         d.vz *= drag;
         // Stones fall; clouds slow down and drift up.
-        d.vy = d.chip ? d.vy - 9.8 * dt : d.vy * drag + 0.25 * dt;
-        d.x += d.vx * dt;
+        if (leaves && d.chip) {
+          d.vy = (d.vy - LEAF_FALL * dt) * Math.exp(-LEAF_AIR * dt);
+          d.x += (d.vx + Math.sin(d.yaw) * LEAF_SWAY) * dt;
+          d.z += (d.vz + Math.cos(d.yaw) * LEAF_SWAY) * dt;
+        } else {
+          d.vy = d.chip ? d.vy - 9.8 * dt : d.vy * drag + 0.25 * dt;
+          d.x += d.vx * dt;
+          d.z += d.vz * dt;
+        }
         d.y += d.vy * dt;
-        d.z += d.vz * dt;
         if (d.chip && d.vy < 0) {
           const ground = level.groundAt(d.x, -d.z) + 0.04;
           if (d.y < ground) {
@@ -617,8 +640,7 @@ export function createFramer(
   const frame = {
     time: 0,
     shade: 0,
-    winter: winter ? 1 : 0,
-    spring: level.theme === "spring" ? 1 : 0,
+    theme: level.theme,
     camera,
     poses: [
       world,

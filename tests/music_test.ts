@@ -6,7 +6,7 @@ Deno.test("MIDI 69 is 440 Hz", () => assertNear(midiToHz(69), 440));
 Deno.test("five songs in order, one per theme first, each with its own sound", () => {
   assert(
     SONGS.map((song) => song.name).join() ===
-      "Summer Breeze,Black Ice,Sakura Rush,Midnight Moose,Fjord Rocket",
+      "Summer Breeze,Black Ice,Sakura Rush,Autumn Bliss,Fjord Rocket",
   );
   assert(new Set(SONGS.map((song) => song.name)).size === 5);
   const ice = SONGS.find((song) => song.name === "Black Ice")!;

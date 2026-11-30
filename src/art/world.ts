@@ -12,6 +12,8 @@ import { SCENERY, type Scenery, THEME_STYLES, type Zones } from "./styles.ts";
 import { torii } from "./spring.ts";
 
 const ROW = 2; // meters, matches the level's samples
+const VINE: Vec3 = [0.74, 0.5, 0.12]; // autumn vineyards, row by row
+const VINE_SOIL: Vec3 = [0.6, 0.38, 0.22];
 const BLEND = 6; // meters over which gravel turns into dirt, where they meet
 const VERGE = [0, 1.5, 4, 8, 20, 50, 110]; // meters outside the road edge
 
@@ -75,9 +77,15 @@ export function createWorld(level: Level, style: number): Mesh {
     );
   }
   const gravel = level.roads[0]!;
-  // In spring, petals float on the water, and the start and finish are torii.
+  // In spring, petals float on the water, and the start and finish are torii;
+  // in autumn, leaves.
   const spring = scenery.theme === "spring";
-  for (const patch of level.patches) puddle(b, level, gravel, patch, spring);
+  const flecks = spring
+    ? PETALS
+    : scenery.theme === "autumn"
+    ? LEAVES
+    : undefined;
+  for (const patch of level.patches) puddle(b, level, gravel, patch, flecks);
   gate(b, level, gravel, 0, RED, spring);
   gate(b, level, gravel, level.length, RED, spring);
   for (const road of level.roads) {
@@ -96,27 +104,35 @@ const ICE: Vec3 = [0.55, 0.8, 1];
 const ICE_EDGE: Vec3 = [0.86, 0.95, 1.1];
 const SNOW: Vec3 = [0.97, 0.98, 1.02];
 const SNOW_SHADE: Vec3 = [0.74, 0.82, 0.98];
-const PETAL: Vec3 = [1, 0.66, 0.8];
-const PETAL_PALE: Vec3 = [1, 0.86, 0.92];
+const PETALS: readonly Vec3[] = [[1, 0.86, 0.92], [1, 0.66, 0.8]];
+const LEAVES: readonly Vec3[] = [
+  [0.95, 0.42, 0.08],
+  [0.8, 0.16, 0.08],
+  [1, 0.72, 0.12],
+  [0.55, 0.28, 0.12],
+];
 const COLORS: Readonly<Record<Patch["kind"], readonly [Vec3, Vec3]>> = {
   water: [WATER, WATER_EDGE],
   mud: [MUD, MUD_EDGE],
   ice: [ICE, ICE_EDGE],
   snow: [SNOW_SHADE, SNOW],
+  leaves: [LEAVES[1]!, LEAVES[2]!],
 };
 
 /**
  * A patch lying on the gravel, following the ground, with a lighter rim:
- * water, mud with lumps, glassy ice with scratches, or a pile of loose snow.
+ * water, mud with lumps, glassy ice with scratches, or a pile of loose snow
+ * or of leaves. Petals or leaves float on water and lie around a leaf pile.
  */
 function puddle(
   b: Builder,
   level: Level,
   gravel: Road,
   patch: Patch,
-  petals: boolean,
+  flecks: readonly Vec3[] | undefined,
 ): void {
   const water = patch.kind === "water" || patch.kind === "ice";
+  const leaves = patch.kind === "leaves";
   const point = (angle: number, size: number): Vec3 => {
     // A wobbly rim, so that no two look alike.
     const wobble = 1 + 0.12 * Math.sin(angle * 3 + patch.p) +
@@ -138,9 +154,10 @@ function puddle(
     b.face([center, inner[1], inner[0]], body);
     b.face([inner[1], outer[1], outer[0], inner[0]], edge);
   }
-  if (patch.kind === "water" && petals) {
-    for (let i = 0; i < 6; i++) {
-      const [x, y, z] = point(i * 2.4 + patch.p, 0.2 + (i % 3) * 0.2);
+  if (flecks && (patch.kind === "water" || leaves)) {
+    for (let i = 0; i < (leaves ? 12 : 6); i++) {
+      const spread = (leaves ? 0.8 : 0.2) + (i % 3) * 0.2;
+      const [x, y, z] = point(i * 2.4 + patch.p, spread);
       const r = 0.2;
       b.face(
         [[x + r, y + 0.02, z], [x, y + 0.02, z - r], [x - r, y + 0.02, z], [
@@ -148,7 +165,7 @@ function puddle(
           y + 0.02,
           z + r,
         ]],
-        i % 2 ? PETAL : PETAL_PALE,
+        flecks[i % flecks.length]!,
       );
     }
   }
@@ -163,8 +180,8 @@ function puddle(
         1.3,
       ]);
     }
-  } else if (patch.kind === "snow") {
-    // A loose pile: soft heaps, highest in the middle.
+  } else if (patch.kind === "snow" || leaves) {
+    // A loose pile: soft heaps, highest in the middle; leaves in all colors.
     for (let i = 0; i < 7; i++) {
       const [x, y, z] = point(i * 2.4 + patch.p, i ? 0.25 + (i % 3) * 0.2 : 0);
       const size = (i ? 0.9 : 1.4) * Math.min(patch.halfWidth, 1.4);
@@ -172,10 +189,10 @@ function puddle(
         [x, y - 0.1, z],
         [1, 0, 0.8, 0.55, 0, 1],
         size,
-        size * 0.7,
+        size * (leaves ? 0.5 : 0.7),
         6,
-        SNOW_SHADE,
-        SNOW,
+        leaves ? LEAVES[i % 4]! : SNOW_SHADE,
+        leaves ? LEAVES[(i + 2) % 4]! : SNOW,
         true,
       );
     }
@@ -275,7 +292,16 @@ function terrain(b: Builder, level: Level, style: Scenery): void {
         Math.sin(x * 0.17 - p * 0.03);
       return mix(ground, patch, 0.5 + 0.5 * wave);
     };
-    const outside = (x: number, d: number) => d > 2 ? wild(x) : verge;
+    // In autumn, blocks of vineyard rows stripe the far hills, every other
+    // sample a row of vines.
+    const vines = style.theme === "autumn";
+    const stripe = Math.round(p / ROW) & 1 ? VINE : VINE_SOIL;
+    const outside = (x: number, d: number) =>
+      vines && d > 40 && Math.sin(p * 0.012 + (x > 0 ? 2 : 0)) > 0
+        ? mix(wild(x), stripe, 0.7)
+        : d > 2
+        ? wild(x)
+        : verge;
     const roads = surfaces(level, p);
     const [gravelLeft, gravelRight] = roads[SLOTS.indexOf(0)]!;
     // Dirt fades in with the distance from the gravel, along a ragged line.

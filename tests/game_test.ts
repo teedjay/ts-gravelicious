@@ -958,7 +958,10 @@ function trap(add: Patch["kind"] | Runner["kind"]): Level {
   // Where the rider crosses p, measured on a clean run.
   let ride = startRide(plain);
   while (ride.p < p) ride = advance(ride, autopilot(ride, plain), plain, DT);
-  if (add === "water" || add === "mud" || add === "snow" || add === "ice") {
+  if (
+    add === "water" || add === "mud" || add === "snow" || add === "ice" ||
+    add === "leaves"
+  ) {
     const lateral = (ride.x - gravel.xAt(p)) * Math.cos(gravel.headingAt(p));
     return {
       ...plain,
@@ -2031,4 +2034,67 @@ Deno.test("level 3 is a spring valley of its own, with water and mud", () => {
       );
     }
   }
+});
+
+Deno.test("level 4 is an autumn valley of its own, with water and leaves", () => {
+  assert(LEVELS[3]!.theme === "autumn" && !LEVELS[3]!.split);
+  for (const seed of LAYOUT_SEEDS) {
+    const autumn = cachedLevel(seed, ALL_FEATURES, 4);
+    assert(autumn.number === 4 && autumn.theme === "autumn");
+    const kinds = new Set(autumn.patches.map((p) => p.kind));
+    assert(
+      kinds.has("water") && kinds.has("leaves") && kinds.size === 2,
+      `Seed ${seed}: ${[...kinds]}`,
+    );
+    // Not split: all tracks of a fork leave on the same side of the gravel.
+    for (const track of autumn.roads.slice(1)) {
+      assert(
+        autumn.roads.slice(1).every((t) =>
+          t.from !== track.from || Math.sign(t.slot) === Math.sign(track.slot)
+        ),
+        `Seed ${seed}: the fork at ${track.from} is split`,
+      );
+    }
+    const x = (level: Level) => level.roads[0]!.xAt(1500);
+    for (const other of [1, 2, 3]) {
+      assert(
+        x(autumn) !== x(cachedLevel(seed, ALL_FEATURES, other)),
+        `Seed ${seed}: level 4 repeats level ${other}`,
+      );
+    }
+  }
+});
+
+Deno.test("leaf piles drag like mud and spill the BlueCow", () => {
+  const cross = (level: Level) => {
+    let ride = startRide(level), muddy = false, spilled = false;
+    for (let t = 0; t < 6; t += DT) {
+      // Topped up until the pile, so that only the pile can empty it.
+      const before = muddy ? ride : { ...ride, turbo: TURBO_SECONDS };
+      ride = advance(before, autopilot(before, level), level, DT);
+      muddy ||= ride.mud;
+      if (muddy && ride.turbo === 0) spilled = true;
+    }
+    return { speed: ride.speed, muddy, spilled };
+  };
+  const leaves = cross(trap("leaves")), mud = cross(trap("mud"));
+  assert(leaves.muddy && leaves.spilled, "Leaves kept the BlueCow");
+  assert(mud.muddy && mud.spilled, "Mud kept the BlueCow");
+  assert(
+    Math.abs(leaves.speed - mud.speed) < 0.01,
+    `Leaves ${leaves.speed}, mud ${mud.speed}`,
+  );
+});
+
+Deno.test("each level's frame carries its theme", () => {
+  for (const number of LEVEL_NUMBERS) {
+    const level = cachedLevel(1, ALL_FEATURES, number);
+    const frame = createFramer(level)(startRide(level), 0);
+    assert(
+      frame.theme === LEVELS[number - 1]!.theme,
+      `Level ${number}: ${frame.theme}`,
+    );
+  }
+  const autumn = cachedLevel(1, ALL_FEATURES, 4);
+  assert(createFramer(autumn)(startRide(autumn), 0).theme === "autumn");
 });
