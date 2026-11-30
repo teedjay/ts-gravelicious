@@ -85,6 +85,7 @@ const ease = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
 export function createFramer(
   level: Level,
 ): (ride: Ride, time: number, title?: number) => FrameState {
+  const winter = level.theme === "winter";
   const world = pose(), shadow = pose();
   const bikeFrame = pose(), crank = pose(), rear = pose(), front = pose();
   crank.offsetY = CRANK_HEIGHT;
@@ -196,8 +197,14 @@ export function createFramer(
       emit(ride, surface, true, 0.15, 0.55, 4.5, 4 + 4 * fast);
     }
 
-    // Water: a huge splash on the way in, and spray all the way through.
-    if (ride.water && !last.water) {
+    // Loose snow: a big soft poof on the way in, from the loose snow pool.
+    if (ride.water && !last.water && winter) {
+      for (let i = 0; i < 30; i++) {
+        emit(ride, WATER, false, 0.9, 0.3, 7, 3);
+        if (i % 2 === 0) emit(ride, WATER, true, 0.16, 0.35, 8, 6 + 4 * fast);
+      }
+    } else if (ride.water && !last.water) {
+      // Water: a huge splash on the way in, and spray all the way through.
       for (let i = 0; i < 40; i++) {
         emit(ride, WATER, true, 0.22, 0.45, 9, 9 + 5 * fast);
         if (i % 2 === 0) emit(ride, WATER, false, 0.8, 0.35, 6, 3.5);
@@ -214,14 +221,20 @@ export function createFramer(
     if (ride.ice && !last.ice) {
       for (let i = 0; i < 18; i++) emit(ride, MUD, true, 0.12, 0.6, 6, 6);
     }
-    if ((ride.water || ride.mud || ride.ice) && ride.speed > 1) {
-      wetDebt += dt * (35 + 55 * fast) * (ride.ice ? 0.6 : 1);
+    const spinning = ride.spin > 0;
+    if ((ride.water || ride.mud || ride.ice || spinning) && ride.speed > 1) {
+      wetDebt += dt * (35 + 55 * fast) * (spinning ? 1.5 : ride.ice ? 0.6 : 1);
     }
     for (; wetDebt >= 1; wetDebt--) {
-      if (ride.water) {
+      if (ride.water && winter) { // loose snow: soft clouds, a few lumps
+        emit(ride, WATER, false, 0.5, 0.3, 4, 2);
+        if (wetDebt % 3 < 1) emit(ride, WATER, true, 0.14, 0.3, 5, 4);
+      } else if (ride.water) {
         emit(ride, WATER, true, 0.18, 0.4, 6, 5 + 5 * fast);
         if (wetDebt % 3 < 1) emit(ride, WATER, false, 0.55, 0.3, 4, 2.5);
       } else if (ride.mud) emit(ride, MUD, true, 0.14, 0.25, 6, 4 + 2 * fast);
+      // A spin sprays ice chips to all sides.
+      else if (spinning) emit(ride, MUD, true, 0.12, 0.4, 8, 3 + 3 * fast);
       else if (ride.ice) emit(ride, MUD, true, 0.1, 0.6, 3, 3 + 3 * fast);
     }
 
@@ -463,7 +476,7 @@ export function createFramer(
   const frame = {
     time: 0,
     shade: 0,
-    winter: level.theme === "winter" ? 1 : 0,
+    winter: winter ? 1 : 0,
     camera,
     poses: [
       world,
@@ -498,11 +511,15 @@ export function createFramer(
     const rest = restLean(ride);
     const roll = rest - ride.lean * Math.min(0.75, ride.speed * 0.04);
     const sway = rock(ride);
+    // A spin on ice turns bike and rider once around; it starts and ends softly.
+    const spun = 1 - ride.spin / (Math.PI * 2);
+    const yaw = -ride.heading -
+      ride.spinWay * Math.PI * 2 * (ride.spin > 0 ? ease(spun) : 0);
     const place = (part: typeof shadow, partRoll: number) => {
       part.x = ride.x;
       part.y = ride.y;
       part.z = -ride.p;
-      part.yaw = -ride.heading;
+      part.yaw = yaw;
       part.pitch = ride.pitch;
       part.roll = partRoll;
     };
@@ -521,7 +538,7 @@ export function createFramer(
     shadow.x = ride.x;
     shadow.y = ride.y - ride.gap + 0.04;
     shadow.z = -ride.p;
-    shadow.yaw = -ride.heading;
+    shadow.yaw = yaw;
     // Lies on the slope even while the bike is in the air.
     const ahead = level.groundAt(
       ride.x + Math.sin(ride.heading),

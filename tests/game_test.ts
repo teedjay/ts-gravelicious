@@ -332,7 +332,12 @@ function carefulPilot(ride: Ride, level: Level, road: Road): Input {
   const line = CLEAN_LINES[0]!;
   const pick = () => road;
   const follow = (r: Ride) =>
-    autopilot(r, level, road === gravel ? undefined : pick, line);
+    easeForBends(
+      r,
+      level,
+      road,
+      autopilot(r, level, road === gravel ? undefined : pick, line),
+    );
   const hard = { ...IDLE, hard: true };
   const keys = [hard, { ...hard, left: true }, { ...hard, right: true }];
   let best = follow(ride), lowest = Infinity;
@@ -350,9 +355,44 @@ function carefulPilot(ride: Ride, level: Level, road: Road): Input {
   return best;
 }
 
+/** Winter tires hold this much sideways, in m/s², with a margin. */
+const WINTER_HOLD = 0.7 * 22;
+const EASE_BRAKE = 8; // m/s² the winter pilot counts on to slow for a bend
+
 /**
- * Rides one road from `start` through its fork, pedaling hard and never
- * braking. Returns the seconds from p = from to p = to, and why the ride was
+ * In winter, the most speed at which the bike can still hold every bend of
+ * `road` within the next stretch, and slow down for those further ahead.
+ */
+function bendSpeed(ride: Ride, level: Level, road: Road): number {
+  const gravel = level.roads[0]!;
+  let most = Infinity;
+  for (let d = 0; d <= 20 + ride.speed * 2.5; d += 2) {
+    const p = ride.p + d;
+    const on = p > road.from && p < road.to ? road : gravel;
+    const bend = Math.abs(on.headingAt(p + 1) - on.headingAt(p - 1)) / 2 *
+      Math.cos(on.headingAt(p));
+    const there = bend > 1e-6 ? Math.sqrt(WINTER_HOLD / bend) : Infinity;
+    most = Math.min(most, Math.sqrt(there * there + 2 * EASE_BRAKE * d));
+  }
+  return most;
+}
+
+/** Summer: pedals hard always. Winter: eases off, and brakes, before bends. */
+function easeForBends(
+  ride: Ride,
+  level: Level,
+  road: Road,
+  input: Input,
+): Input {
+  if (level.theme !== "winter") return input;
+  const most = bendSpeed(ride, level, road);
+  if (ride.speed <= most) return input;
+  return { ...input, hard: false, brake: ride.speed > most + 1.5 };
+}
+
+/**
+ * Rides one road from `start` through its fork. In summer it pedals hard and
+ * never brakes; in winter it may ease off before bends. Returns the seconds from p = from to p = to, and why the ride was
  * not flawless, if it was not.
  */
 function crossFork(
@@ -365,7 +405,9 @@ function crossFork(
   let ride = start, enter = NaN;
   while (ride.time - start.time < 40) {
     const input = pilot(ride);
-    if (input.brake || !input.hard) return { seconds: NaN, flaw: "eased" };
+    if ((input.brake || !input.hard) && level.theme !== "winter") {
+      return { seconds: NaN, flaw: "eased" };
+    }
     const last = ride;
     ride = advance(ride, input, level, DT);
     const at = (p: number) =>
@@ -407,7 +449,13 @@ function flawless(
       level,
       road,
       fork,
-      (r) => autopilot(r, level, road === gravel ? undefined : pick, line),
+      (r) =>
+        easeForBends(
+          r,
+          level,
+          road,
+          autopilot(r, level, road === gravel ? undefined : pick, line),
+        ),
     );
     if (ride.flaw) flaw = ride.flaw;
     else seconds = Math.min(seconds, ride.seconds);
@@ -418,7 +466,7 @@ function flawless(
       level,
       road,
       fork,
-      (r) => carefulPilot(r, level, road),
+      (r) => easeForBends(r, level, road, carefulPilot(r, level, road)),
     );
     if (ride.flaw) flaw = ride.flaw;
     else seconds = ride.seconds;
@@ -426,8 +474,9 @@ function flawless(
   return { seconds, flaw };
 }
 
-// Flawless: pedals hard, never brakes, never hits a rock and never leaves the
-// road. Every route of a fork starts from the same state, 30 m before it, and
+// Flawless: never hits a rock and never leaves the road. In summer it pedals
+// hard and never brakes; in winter it eases off before bends, as the grip
+// demands. Every route of a fork starts from the same state, 30 m before it, and
 // is timed from p = from to p = to.
 Deno.test("a flawless ride through every track beats one on the gravel beside it", () => {
   const failures: string[] = [];
@@ -444,9 +493,10 @@ Deno.test("a flawless ride through every track beats one on the gravel beside it
       for (const from of new Set(tracks.map((t) => t.from))) {
         // Both rides leave from the same state, before the fork.
         while (ride.p < from - 30) {
+          const gravelInput = autopilot(ride, level, undefined, CLEAN_LINES[0]);
           ride = advance(
             ride,
-            autopilot(ride, level, undefined, CLEAN_LINES[0]),
+            easeForBends(ride, level, gravel, gravelInput),
             level,
             DT,
           );
@@ -1182,37 +1232,176 @@ Deno.test("level 1 is summer with water and mud, level 2 winter with snow and ic
     // Its own valley, not level 1 again.
     const x = (level: Level) => level.roads[0]!.xAt(1500);
     assert(x(summer) !== x(winter), `Seed ${seed}: the same valley`);
-    // Water switches loose snow off, and mud ice.
+    // Water switches ice off, and mud loose snow.
     const dry = createLevel(seed, { ...ALL_FEATURES, water: false }, 2);
-    assert(dry.patches.every((p) => p.kind === "ice"));
+    assert(
+      dry.patches.length > 0 && dry.patches.every((p) => p.kind === "snow"),
+    );
     const hard = createLevel(seed, { ...ALL_FEATURES, mud: false }, 2);
-    assert(hard.patches.every((p) => p.kind === "snow"));
+    assert(
+      hard.patches.length > 0 && hard.patches.every((p) => p.kind === "ice"),
+    );
   }
 });
 
-Deno.test("ice slides and slows the bike, loose snow only splashes", () => {
-  const cross = (level: Level, steer: boolean) => {
-    let ride = startRide(level), iced = false, snowed = false, slide = 0;
+Deno.test("loose snow splashes, drags like mud and spills the BlueCow", () => {
+  const cross = (level: Level) => {
+    let ride = startRide(level), snowed = false, muddy = false;
+    let spilled = false, entered = false;
     for (let t = 0; t < 6; t += DT) {
-      const input = { ...IDLE, hard: true, right: steer && ride.ice };
-      ride = advance(ride, input, level, DT);
-      iced ||= ride.ice;
+      // Topped up until the patch, so that only the patch can empty it.
+      const before = entered ? ride : { ...ride, turbo: TURBO_SECONDS };
+      ride = advance(before, { ...IDLE, hard: true }, level, DT);
+      entered ||= ride.water || ride.mud;
       snowed ||= ride.water;
-      if (ride.ice) {
-        slide = Math.max(slide, Math.abs(ride.heading - ride.course));
-      }
+      muddy ||= ride.mud;
+      if (entered && ride.turbo === 0) spilled = true;
     }
-    return { speed: ride.speed, iced, snowed, slide };
+    return { speed: ride.speed, snowed, muddy, spilled };
   };
-  const plain = cross({ ...createLevel(1, NO_FEATURES), obstacles: [] }, false);
-  const snow = cross(trap("snow"), false);
-  const ice = cross(trap("ice"), false);
-  assert(snow.snowed && !snow.iced && ice.iced && !plain.iced);
-  assert(Math.abs(snow.speed - plain.speed) < 0.01, "Snow slowed the bike");
-  assert(ice.speed < plain.speed * 0.97, `Ice did not slow: ${ice.speed}`);
-  // Steering on ice turns the bike, but it keeps sliding the old way.
-  const steered = cross(trap("ice"), true);
-  assert(steered.slide > 0.05, `No slide on ice: ${steered.slide}`);
+  const plain = cross({ ...createLevel(1, NO_FEATURES), obstacles: [] });
+  const snow = cross(trap("snow"));
+  const mud = cross(trap("mud"));
+  assert(snow.snowed && !snow.muddy && !plain.snowed, "Snow did not splash");
+  assert(snow.spilled && mud.spilled, "Snow or mud kept the BlueCow");
+  assert(snow.speed < plain.speed * 0.9, `Snow did not slow: ${snow.speed}`);
+  assert(
+    Math.abs(snow.speed - mud.speed) < 0.01,
+    `Snow ${snow.speed}, mud ${mud.speed}`,
+  );
+});
+
+/**
+ * Level 1 with one patch of ice across the middle of the gravel at p 150, and
+ * where the autopilot rides into it on the road.
+ */
+function iceLevel(withIce = true): Level {
+  const plain = { ...createLevel(1, NO_FEATURES), obstacles: [] };
+  const ice: Patch = {
+    kind: "ice",
+    p: 150,
+    lateral: 0,
+    halfLength: 6,
+    halfWidth: 2,
+  };
+  return { ...plain, patches: withIce ? [ice] : [] };
+}
+
+/**
+ * Follows the gravel to 10 m before the ice at `speed` (braking to it, or
+ * flat out), then rides on with the keys left alone, or holding right while
+ * on the ice if `steer`, for 3 seconds.
+ */
+function crossIce(level: Level, steer: boolean, speed = Infinity) {
+  const line = CLEAN_LINES[0]!;
+  let ride = startRide(level);
+  while (ride.p < 140) {
+    const input = autopilot(ride, level, undefined, line);
+    const slow = ride.speed > speed;
+    ride = advance(ride, { ...input, hard: !slow, brake: slow }, level, DT);
+  }
+  const entry = ride.speed;
+  let iced = false, spins = 0, spinTime = 0, spinTurn = 0, slide = 0;
+  let before = NaN, after = NaN, afterGap = NaN;
+  for (let t = 0; t < 3; t += DT) {
+    const last = ride;
+    const input = {
+      ...IDLE,
+      hard: speed === Infinity,
+      right: steer && ride.ice,
+    };
+    ride = advance(ride, input, level, DT);
+    iced ||= ride.ice;
+    if (ride.spin > 0 && last.spin === 0) {
+      spins++;
+      before = last.speed;
+    }
+    // Counts down a whole turn, from the peak, without ever going back up.
+    if (ride.spin > 0) spinTurn = Math.max(spinTurn, ride.spin);
+    if (last.spin > 0) {
+      spinTime += DT;
+      if (ride.spin > last.spin) spins++;
+    }
+    if (ride.spin === 0 && last.spin > 0) {
+      after = ride.speed;
+      afterGap = Math.abs(ride.heading - ride.course);
+    }
+    if (ride.ice) slide = Math.max(slide, Math.abs(ride.heading - ride.course));
+  }
+  return {
+    entry,
+    speed: ride.speed,
+    iced,
+    spins,
+    spinTime,
+    spinTurn,
+    slide,
+    loss: 1 - after / before,
+    afterGap,
+    offRoad: ride.offRoad,
+  };
+}
+
+Deno.test("ice without steering slides straight on and slows the bike", () => {
+  const plain = crossIce(iceLevel(false), false);
+  const ice = crossIce(iceLevel(), false);
+  assert(ice.iced && !plain.iced && ice.spins === 0, `${ice.spins} spins`);
+  assert(
+    ice.speed < plain.speed * 0.97,
+    `Ice did not slow: ${ice.speed}, ${plain.speed}`,
+  );
+});
+
+Deno.test("steering on ice at speed spins the bike once around, and costs speed", () => {
+  const ice = crossIce(iceLevel(), true);
+  assert(ice.entry > 9, `Too slow for a spin: ${ice.entry}`);
+  assert(ice.spins === 1, `${ice.spins} spins`);
+  assert(Math.abs(ice.spinTime - 0.6) < 0.03, `Spun for ${ice.spinTime} s`);
+  assert(
+    Math.abs(ice.spinTurn - Math.PI * 2) < 0.2,
+    `Turned ${ice.spinTurn} rad`,
+  );
+  assert(ice.loss > 0.2 && ice.loss < 0.4, `Lost ${ice.loss}`);
+  // The bike keeps its line: it points where it goes.
+  assert(ice.afterGap < 0.05, `Heading ${ice.afterGap} off the course`);
+});
+
+Deno.test("a slow steer on ice slides without a spin", () => {
+  const ice = crossIce(iceLevel(), true, 6);
+  assert(ice.entry < 9, `Too fast: ${ice.entry}`);
+  assert(ice.iced && ice.spins === 0, `${ice.spins} spins`);
+  assert(ice.slide > 0.05, `No slide on ice: ${ice.slide}`);
+});
+
+Deno.test("winter drifts wide in hard turns at speed, summer grips", () => {
+  const lag = (number: number, speed: number) => {
+    const level = { ...createLevel(1, NO_FEATURES, number), obstacles: [] };
+    // Flat, and a road too wide to reach: only the grip turns the course.
+    const wide: Road = { ...level.roads[0]!, halfWidth: 1e4, verge: 0 };
+    const flat: Level = {
+      ...level,
+      roads: [wide],
+      groundAt: () => 0,
+      nearestRoad: () => wide,
+      boundingRoad: () => wide,
+    };
+    let ride: Ride = { ...startRide(flat), started: true, speed, steer: 1 };
+    for (let t = 0; t < 1; t += DT) {
+      // Held at speed, so that only the grip differs.
+      ride = advance({ ...ride, speed }, { ...IDLE, right: true }, flat, DT);
+    }
+    return ride.heading - ride.course;
+  };
+  const summerFast = lag(1, 20), winterFast = lag(2, 20);
+  assert(
+    winterFast > 0.15 && winterFast > summerFast * 2,
+    `At 20 m/s: winter ${winterFast}, summer ${summerFast}`,
+  );
+  const summerSlow = lag(1, 8), winterSlow = lag(2, 8);
+  assert(
+    Math.abs(summerSlow - winterSlow) < 1e-9,
+    `At 8 m/s: winter ${winterSlow}, summer ${summerSlow}`,
+  );
 });
 
 Deno.test("BlueCow fans wait on the gravel, never on a single track", () => {

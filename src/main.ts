@@ -26,6 +26,7 @@ import {
   playJump,
   playLand,
   playPoof,
+  playSpin,
   playSplash,
   playSquelch,
   playStruck,
@@ -140,6 +141,7 @@ function playEvents(before: Ride, after: Ride, theme: Theme): void {
     }
     if (after.mud && !before.mud) playSquelch(audio);
     if (after.ice && !before.ice) playIce(audio);
+    if (after.spin > 0 && before.spin === 0) playSpin(audio);
     if (after.jumps > before.jumps) playJump(audio);
     if (after.landings > before.landings) playLand(audio, after.impact);
   } catch (error) {
@@ -202,8 +204,8 @@ const features: { -readonly [K in keyof Features]: boolean } = {
 };
 const FEATURE_LABELS: readonly (readonly [keyof Features, string])[] = [
   ["animals", "Forest animals"],
-  ["water", "Water & snow"],
-  ["mud", "Mud & ice"],
+  ["water", "Water & ice"],
+  ["mud", "Mud & snow"],
   ["fans", "Crazy fans"],
   ["dogs", "Loose dogs"],
 ];

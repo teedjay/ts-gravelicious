@@ -66,8 +66,9 @@ export const ALL_FEATURES: Features = {
 
 /**
  * Something lying on the gravel: an ellipse along it, never its whole width.
- * Water and loose snow splash; mud drags and spills the BlueCow; on ice the
- * bike slides and loses speed. Summer has water and mud, winter snow and ice.
+ * Water splashes; mud drags and spills the BlueCow. Winter swaps them for
+ * ice, where steering at speed spins the bike, and loose snow, which drags
+ * like mud and splashes like water.
  */
 export interface Patch {
   readonly kind: "water" | "mud" | "snow" | "ice";

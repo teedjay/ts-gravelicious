@@ -419,6 +419,40 @@ export function playIce(bus: AudioBus): void {
 }
 
 /**
+ * A quick 360° on ice: a tire scrape and a whoosh that swoop up and down once
+ * as they whirl from left to right and back, ending in a short scrape.
+ */
+export function playSpin(bus: AudioBus): void {
+  const { context, sfx } = bus;
+  const now = context.currentTime;
+  const out = new GainNode(context, { gain: 0.7 });
+  const panner = new StereoPannerNode(context, { pan: -0.6 });
+  panner.pan.setValueAtTime(-0.6, now);
+  panner.pan.linearRampToValueAtTime(0.6, now + 0.3);
+  panner.pan.linearRampToValueAtTime(0, now + 0.6);
+  out.connect(panner).connect(sfx);
+  const swoop = (param: AudioParam, from: number, top: number, to: number) => {
+    param.setValueAtTime(from, now);
+    param.exponentialRampToValueAtTime(top, now + 0.3);
+    param.exponentialRampToValueAtTime(to, now + 0.6);
+  };
+  const scrape = hiss(context, now, 0.6, "bandpass", 1800, 5);
+  swoop(scrape.frequency, 1800, 4200, 1600);
+  scrape.connect(envelope(context, out, now, 0.04, 0.3, 0.26, 0.5));
+  const whoosh = hiss(context, now, 0.6, "bandpass", 500, 1.5);
+  swoop(whoosh.frequency, 500, 1800, 400);
+  whoosh.connect(envelope(context, out, now, 0.12, 0.18, 0.3, 0.45));
+  const whine = oscillator(context, "triangle", now, 0.6, [
+    [0, 900],
+    [0.3, 1700],
+    [0.6, 800],
+  ]);
+  whine.connect(envelope(context, out, now, 0.05, 0.25, 0.3, 0.07));
+  const stop = hiss(context, now + 0.55, 0.15, "bandpass", 2600, 3);
+  stop.connect(envelope(context, out, now + 0.55, 0.005, 0.03, 0.12, 0.6));
+}
+
+/**
  * The BlueCow turbo: a whoosh that surges and swirls for as long as the turbo
  * lasts. Returns a function that fades it out.
  */

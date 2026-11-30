@@ -575,16 +575,16 @@ export function createLevel(
       ? 0
       : (wet() < 0.5 ? -1 : 1) * (GRAVEL_HALF_WIDTH - halfWidth + 0.4);
     allPatches.push({
-      kind: i % 2 === 0 ? winter ? "snow" : "water" : winter ? "ice" : "mud",
+      kind: i % 2 === 0 ? winter ? "ice" : "water" : winter ? "snow" : "mud",
       p,
       lateral,
       halfLength: wetBetween(3, 5),
       halfWidth,
     });
   }
-  // Loose snow switches with water, and ice with mud.
+  // Ice takes the place of water, and loose snow, which drags, that of mud.
   const patches = allPatches.filter((patch) =>
-    patch.kind === "water" || patch.kind === "snow"
+    patch.kind === "water" || patch.kind === "ice"
       ? features.water
       : features.mud
   );

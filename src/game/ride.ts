@@ -38,9 +38,12 @@ export interface Ride {
   readonly hits: number; // obstacles hit so far
   readonly grace: number; // seconds until obstacles can hit again
   readonly struck: readonly Struck[]; // runners hit so far
-  readonly water: boolean; // riding through a puddle or loose snow
-  readonly mud: boolean; // riding through mud
+  readonly water: boolean; // splashing through a puddle or loose snow
+  readonly mud: boolean; // riding through mud (not snow, which drags as much)
   readonly ice: boolean; // sliding on ice
+  readonly spin: number; // radians left of a spin on ice, 2π down to 0
+  readonly spinWay: number; // 1 spins to the right, -1 to the left
+  readonly spun: boolean; // spun on this patch of ice already
   readonly turbo: number; // seconds of BlueCow left
   readonly camHeading: number;
   readonly camSwing: number; // -1 left .. 1 right, follows the steering
@@ -68,6 +71,13 @@ const MAX_HEADING = 1.3; // never turns back
 const MUD_DRAG = 1.4; // per second, of the speed
 const ICE_DRAG = 0.7; // per second: the wheels spin and the bike scrapes
 const ICE_GRIP = 1.2; // per second the course follows the heading; 15 on gravel
+// Winter tires hold at most this much sideways, in m/s²: a hard turn at speed
+// slides wide, while a slower one grips as in summer.
+const WINTER_GRIP = 22;
+// Steering on ice at speed spins the bike once around, and costs speed.
+const SPIN_SPEED = 9; // m/s
+const SPIN_SECONDS = 0.6;
+const SPIN_DRAG = 0.6; // per second, instead of ICE_DRAG: 30% over the spin
 const SLOWED = {
   rabbit: 0.7,
   owl: 0.75,
@@ -133,6 +143,9 @@ export function startRide(level: Level): Ride {
     water: false,
     mud: false,
     ice: false,
+    spin: 0,
+    spinWay: 1,
+    spun: false,
     turbo: 0,
     camHeading: gravel.headingAt(0),
     camSwing: 0,
@@ -163,8 +176,18 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
 
   const under = level.nearestRoad(r.x, r.p);
 
+  // Steering at speed on ice starts one spin; meanwhile steering is ignored.
+  const pressed = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  const spinning = r.spin > 0;
+  const spinNow = !spinning && r.ice && !r.spun && pressed !== 0 &&
+    r.speed > SPIN_SPEED && !r.finished;
+  const spin = spinNow
+    ? Math.PI * 2
+    : Math.max(0, r.spin - Math.PI * 2 / SPIN_SECONDS * dt);
+  const spinWay = spinNow ? pressed : r.spinWay;
+
   // Steering
-  const wanted = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  const wanted = spinning || spinNow ? 0 : pressed;
   const fast = clamp((r.speed - 6) / 18, 0, 1);
   const press = STEER_PRESS + (STEER_PRESS_FAST - STEER_PRESS) * fast;
   const steer = approach(
@@ -182,10 +205,15 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
     heading = approach(heading, under.headingAt(r.p), assist, dt);
   }
   heading = clamp(heading, -MAX_HEADING, MAX_HEADING);
-  // On ice the bike keeps sliding the way it went.
+  // On ice the bike keeps sliding the way it went. Winter: less grip in hard
+  // turns at speed, so the bike drifts wide unless the rider slows down.
   let course = grip
     ? approach(r.course, heading, r.ice ? ICE_GRIP : skid ? 2.5 : 15, dt)
     : r.course;
+  if (grip && level.theme === "winter" && !r.ice && !skid) {
+    const most = WINTER_GRIP / Math.max(r.speed, 1) * dt;
+    course = r.course + clamp(course - r.course, -most, most);
+  }
 
   // Speed
   let speed = r.speed;
@@ -199,7 +227,7 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
   const turbo = r.finished ? 0 : Math.max(0, r.turbo - dt);
   const power = turbo > 0 ? TURBO_POWER : 1;
   if (grip) {
-    if (hard && !r.ice) {
+    if (hard && !r.ice && !spinning) {
       speed += Math.min(7, 90 / Math.max(speed, 1)) * power * dt;
     }
     if (input.brake) speed -= BRAKE * dt;
@@ -308,8 +336,9 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
     }
   }
 
-  // Water and snow splash for free; mud drags; ice slides.
-  let water = false, mud = false, ice = false;
+  // Water splashes for free; mud drags; loose snow splashes and drags like
+  // mud; ice slides.
+  let water = false, mud = false, snow = false, ice = false;
   if (gap < CONTACT) {
     const gravel = level.roads[0]!;
     const lateral = (x - gravel.xAt(p)) * Math.cos(gravel.headingAt(p));
@@ -318,15 +347,17 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
       const along = (p - patch.p) / patch.halfLength;
       const across = (lateral - patch.lateral) / patch.halfWidth;
       if (along * along + across * across < 1) {
-        if (patch.kind === "water" || patch.kind === "snow") water = true;
+        if (patch.kind === "water") water = true;
+        else if (patch.kind === "snow") water = snow = true;
         else if (patch.kind === "ice") ice = true;
         else mud = true;
       }
     }
   }
-  if (mud && !r.finished) speed -= speed * MUD_DRAG * dt;
-  if (mud) boost = 0; // mud spills the BlueCow too
-  if (ice && !r.finished) speed -= speed * ICE_DRAG * dt;
+  if ((mud || snow) && !r.finished) speed -= speed * MUD_DRAG * dt;
+  if (mud || snow) boost = 0; // mud and snow spill the BlueCow too
+  if (spin > 0) speed -= speed * SPIN_DRAG * dt;
+  else if (ice && !r.finished) speed -= speed * ICE_DRAG * dt;
 
   const onto = level.nearestRoad(x, p);
   const offRoad = Math.abs(x - onto.xAt(p)) * Math.cos(onto.headingAt(p)) >
@@ -380,6 +411,10 @@ function step(r: Ride, input: Input, level: Level, dt: number): Ride {
     water,
     mud,
     ice,
+    spin,
+    spinWay,
+    // Once per patch: leaving the ice allows a new spin on the next one.
+    spun: ice && (r.spun || spinNow),
     turbo: boost,
     camHeading: approach(r.camHeading, course, 5, dt),
     // Follows the lean, which is already smooth, so it starts and stops softly.
@@ -431,6 +466,8 @@ export function skipToFinish(ride: Ride, level: Level, meters = 250): Ride {
     water: false,
     mud: false,
     ice: false,
+    spin: 0,
+    spun: false,
     camHeading: heading,
     camSwing: 0,
     camY: y,
