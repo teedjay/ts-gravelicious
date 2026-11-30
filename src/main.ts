@@ -320,6 +320,48 @@ const CONFETTI_COLORS = [
 const FIRE_AFTER = 5; // seconds after the finish until FIRE moves on
 const SKIDS = ["SKRRRT!", "SCREEECH!", "SKIDDD!", "ERRRK!"];
 const SPARKS_PER_SECOND = 28;
+/**
+ * The turbo drink of each theme: its look (the can's data-drink), its label,
+ * what rises from it, how many per second, and how wide its mouth is (0..1).
+ */
+const DRINKS: Readonly<
+  Record<Theme, {
+    look: string;
+    label: string;
+    puff: string;
+    rate: number;
+    mouth: number;
+  }>
+> = {
+  summer: {
+    look: "can",
+    label: "Blue<i>Cow</i><small>ENERGY</small>",
+    puff: "spark",
+    rate: SPARKS_PER_SECOND,
+    mouth: 0.6,
+  },
+  winter: {
+    look: "cocoa",
+    label: "HOT<small>COCOA</small>",
+    puff: "steam",
+    rate: 9,
+    mouth: 0.7,
+  },
+  spring: {
+    look: "sake",
+    label: "\u9152<small>SAKE</small>",
+    puff: "sakura",
+    rate: 14,
+    mouth: 0.15,
+  },
+  autumn: {
+    look: "champagne",
+    label: "CHAMPAGNE<small>BRUT</small>",
+    puff: "bubble",
+    rate: SPARKS_PER_SECOND,
+    mouth: 0.15,
+  },
+};
 const DROP_MS = 1800;
 
 const LEAF_COLORS = ["#e8641c", "#c8321e", "#f2b01e", "#a5461e", "#d98a1a"];
@@ -515,6 +557,14 @@ async function start(): Promise<void> {
     frameOf = createFramer(level);
     ride = startRide(level);
     setStyle(styleOf(level.theme));
+    setDrink(level.theme);
+  }
+
+  /** The turbo drink takes the shape of the level's theme. */
+  function setDrink(theme: Theme): void {
+    const drink = DRINKS[theme];
+    turboCan.dataset.drink = drink.look;
+    turboCan.querySelector("b")!.innerHTML = drink.label;
   }
 
   /** Moves on to level `next`; the first level comes again with a new seed. */
@@ -929,20 +979,30 @@ async function start(): Promise<void> {
     }
   }
 
-  /** Sparks fly out of the top of the can as it empties. */
+  /**
+   * Sparks, steam, petals or bubbles rise out of the top of the drink as it
+   * empties.
+   */
   function fizz(dt: number): void {
     const box = turboCan.getBoundingClientRect();
-    for (sparkDebt += dt * SPARKS_PER_SECOND; sparkDebt >= 1; sparkDebt--) {
+    const drink = DRINKS[level.theme];
+    const steam = drink.puff === "steam";
+    for (sparkDebt += dt * drink.rate; sparkDebt >= 1; sparkDebt--) {
       const spark = document.createElement("div");
-      spark.className = "spark";
+      spark.className = drink.puff;
+      const across = 0.5 + (Math.random() - 0.5) * drink.mouth;
       spark.style.left = `${
-        box.left + box.width * (0.2 + 0.6 * Math.random())
+        box.left + box.width * across - (steam ? 15 : 0)
       }px`;
-      spark.style.top = `${box.top - 4}px`;
-      spark.style.setProperty("--dx", `${(Math.random() - 0.5) * 90}px`);
-      spark.style.setProperty("--dy", `${-30 - Math.random() * 70}px`);
+      spark.style.top = `${box.top - (steam ? 24 : 4)}px`;
+      const spread = steam ? 40 : 90;
+      spark.style.setProperty("--dx", `${(Math.random() - 0.5) * spread}px`);
+      spark.style.setProperty(
+        "--dy",
+        `${-(steam ? 60 : 30) - Math.random() * 70}px`,
+      );
       document.body.append(spark);
-      setTimeout(() => spark.remove(), 750);
+      setTimeout(() => spark.remove(), steam ? 1650 : 950);
     }
   }
 

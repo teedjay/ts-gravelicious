@@ -718,6 +718,159 @@
         rotate: 6deg;
       }
     }
+    /* Each theme has its own turbo drink (data-drink), set by main.ts. */
+    /* Room above for the steam, the petals and the fizz to rise. */
+    #turbo:not([data-drink="can"]) {
+      margin-top: 70px;
+    }
+    .can[data-drink="cocoa"] {
+      margin-right: 34px; /* room for the handle */
+      width: 116px;
+      height: 112px;
+      border-radius: 6px 6px 34px 34px;
+      border-top: 18px solid #fbf3e4; /* whipped cream */
+      background: #c8372d;
+      overflow: visible;
+    }
+    .can[data-drink="cocoa"]::after {
+      content: "";
+      position: absolute;
+      right: -34px;
+      top: 14px;
+      width: 30px;
+      height: 46px;
+      border: 10px solid #c8372d;
+      border-left: 0;
+      border-radius: 0 28px 28px 0;
+    }
+    .can[data-drink="cocoa"] .fill {
+      border-radius: 0 0 34px 34px;
+      background: linear-gradient(#8a4a26, #5a2c14);
+      opacity: 0.9;
+    }
+    .can[data-drink="cocoa"] b {
+      rotate: 0deg;
+      font-size: 26px;
+      color: #fbf3e4;
+      text-align: center;
+    }
+    .can[data-drink="sake"] {
+      border: 0;
+      border-radius: 0;
+      clip-path: polygon(
+        39% 0,
+        61% 0,
+        61% 14%,
+        74% 22%,
+        93% 40%,
+        100% 60%,
+        96% 84%,
+        80% 100%,
+        20% 100%,
+        4% 84%,
+        0 60%,
+        7% 40%,
+        26% 22%,
+        39% 14%
+      );
+      background:
+        linear-gradient(transparent 50%, #2b4c9a 50% 76%, transparent 76%),
+        linear-gradient(90deg, #f6f1e6 60%, #ddd2bf);
+    }
+    .can[data-drink="sake"] .fill {
+      background: linear-gradient(#ffd0e1, #f39ab9);
+    }
+    .can[data-drink="sake"] b {
+      top: 63%;
+      rotate: 0deg;
+      font-size: 34px;
+      text-align: center;
+    }
+    .can[data-drink="champagne"] {
+      width: 80px;
+      height: 204px;
+      border: 0;
+      border-radius: 0;
+      clip-path: polygon(
+        40% 0,
+        60% 0,
+        60% 30%,
+        74% 39%,
+        90% 50%,
+        92% 100%,
+        8% 100%,
+        10% 50%,
+        26% 39%,
+        40% 30%
+      );
+      background: linear-gradient(#e7b83f 0 24%, #1f4d2b 24%);
+    }
+    .can[data-drink="champagne"] .fill {
+      background: linear-gradient(#fff3b0, #e8c55a);
+    }
+    .can[data-drink="champagne"] b {
+      top: 72%;
+      rotate: 0deg;
+      padding: 6px 3px;
+      font-size: 10px;
+      letter-spacing: 0;
+      color: #1f4d2b;
+      background: #f3ead2;
+      border-radius: 3px;
+    }
+    .can[data-drink="champagne"] b small,
+    .can[data-drink="sake"] b small,
+    .can[data-drink="cocoa"] b small {
+      color: inherit;
+      letter-spacing: 0.12em;
+    }
+    /* Steam rises from the cocoa, bubbles from the champagne, petals from the sake. */
+    .steam {
+      position: fixed;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      /* A grey rim keeps the steam visible against a pale winter sky. */
+      background: radial-gradient(
+        circle,
+        rgba(255, 255, 255, 0.95) 0 35%,
+        rgba(190, 200, 218, 0.75) 55%,
+        rgba(190, 200, 218, 0) 72%
+      );
+      pointer-events: none;
+      animation: steam 1.6s ease-out forwards;
+    }
+    @keyframes steam {
+      0% {
+        transform: translate(0, 0) scale(0.6);
+        opacity: 0.9;
+      }
+      100% {
+        transform: translate(var(--dx), var(--dy)) scale(2.6);
+        opacity: 0;
+        filter: blur(4px);
+      }
+    }
+    .bubble,
+    .sakura {
+      position: fixed;
+      pointer-events: none;
+      animation: spark 0.9s ease-out forwards;
+    }
+    .bubble {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.95);
+      background: rgba(255, 236, 160, 0.4);
+    }
+    .sakura {
+      width: 11px;
+      height: 8px;
+      border-radius: 60% 0;
+      background: #ffb7d0;
+      box-shadow: 0 0 4px rgba(255, 150, 190, 0.8);
+    }
     .drop {
       position: fixed;
       pointer-events: none;
@@ -889,7 +1042,7 @@
         <h2>Features</h2>
       </div>
     </div>
-    <div id="turbo" class="can" hidden>
+    <div id="turbo" class="can" data-drink="can" hidden>
       <div class="fill"></div><b>Blue<i>Cow</i><small>ENERGY</small></b>
     </div>
     <div id="hint" hidden>

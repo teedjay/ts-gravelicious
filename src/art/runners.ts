@@ -362,29 +362,115 @@ function fan(b: Builder, variant: number, style: number): void {
     skin,
     step(0.75),
   );
-  // The other holds the BlueCow out toward the rider, offering it.
+  if (happi) { // a little ochoko cup, in the swinging hand
+    b.move(step(0.75));
+    b.lathe(
+      [-0.18 * h, 0.44 * h, 0.02],
+      [0.6, 0, 1, 1],
+      0.035,
+      0.04,
+      7,
+      [0.96, 0.94, 0.88],
+    );
+    b.move(0);
+  }
+  // The other holds the drink out toward the rider, offering it.
   const offer = packMotion(MOTION.beat, 0.07, variant);
   const hand: Vec3 = [0.12 * h, 0.72 * h, -0.42 * h];
   limb(b, [0.14 * h, 0.76 * h, 0], hand, 0.07 * h, skin, offer);
   b.move(offer);
-  b.lathe(
-    [hand[0], hand[1] - 0.02, hand[2]],
-    CAN,
-    0.06,
-    0.2,
-    8,
-    CAN_BLUE,
-    CAN_BLUE,
-  );
-  b.lathe(
-    [hand[0], hand[1] + 0.18, hand[2]],
-    [1, 0, 0, 0.1],
-    0.06,
-    0.02,
-    8,
-    CAN_TOP,
-  );
+  drink(b, hand, theme, variant);
   b.move(0);
+}
+
+const COCOA: Vec3 = [0.36, 0.2, 0.12];
+const CREAM: Vec3 = [0.97, 0.93, 0.84];
+const GOLD: Vec3 = [0.95, 0.75, 0.25];
+const MUG = [1, 0, 1.05, 1];
+const TOKKURI = [
+  0.6,
+  0,
+  0.95,
+  0.15,
+  1,
+  0.35,
+  0.75,
+  0.6,
+  0.3,
+  0.76,
+  0.27,
+  0.9,
+  0.42,
+  1,
+  0,
+  1,
+];
+const BOTTLE = [0.9, 0, 1, 0.05, 1, 0.55, 0.8, 0.68, 0.34, 0.8, 0.33, 1];
+
+/**
+ * The drink in the offering hand, by theme: a BlueCow can in summer, hot
+ * cocoa in winter, sake in spring and champagne in autumn. Vertices that follow
+ * the hand use the current motion; steam and fizz have their own.
+ */
+function drink(b: Builder, [x, y, z]: Vec3, theme: Theme, variant: number) {
+  const offer = packMotion(MOTION.beat, 0.07, variant);
+  const puffs = (spots: readonly Vec3[], size: number, color: Vec3) => {
+    spots.forEach(([px, py, r], i) => {
+      b.move(packMotion(MOTION.beat, size, variant + i * 0.27));
+      b.lathe([x + px, y + py, z], BALL, r, r * 1.6, 6, color);
+    });
+    b.move(offer);
+  };
+  if (theme === "winter") { // a mug of hot cocoa, steaming
+    const mug: Vec3 = variant < 0.5 ? [0.82, 0.12, 0.14] : CREAM;
+    b.lathe([x, y - 0.02, z], MUG, 0.075, 0.16, 8, mug);
+    b.lathe([x, y + 0.13, z], [1, 0, 0, 0.1], 0.075, 0.02, 8, COCOA);
+    b.lathe([x, y + 0.12, z], BALL, 0.055, 0.08, 7, WHITE);
+    b.beam([x + 0.01, y + 0.2, z - 0.01], [x, y + 0.22, z], 0.03, [
+      1,
+      0.8,
+      0.85,
+    ]);
+    for (
+      const [ax, ay, bx, by] of [[0, 0.11, 0.04, 0.11], [
+        0.04,
+        0.11,
+        0.04,
+        0.03,
+      ], [0.04, 0.03, 0, 0.03]] as const
+    ) {
+      b.beam(
+        [x + 0.07 + ax, y + ay, z],
+        [x + 0.07 + bx, y + by, z],
+        0.025,
+        mug,
+      );
+    }
+    puffs(
+      [[0.01, 0.3, 0.035], [-0.03, 0.38, 0.03], [0.02, 0.45, 0.025]],
+      0.04,
+      [0.92, 0.94, 0.98],
+    );
+  } else if (theme === "spring") { // a tokkuri of sake with an indigo band
+    b.lathe([x, y - 0.08, z], TOKKURI, 0.08, 0.3, 8, CREAM, [1, 0.98, 0.94]);
+    b.lathe([x, y - 0.02, z], [1, 0, 1, 1], 0.083, 0.05, 8, [0.15, 0.25, 0.62]);
+  } else if (theme === "autumn") { // champagne, popped and fizzing
+    b.lathe([x, y - 0.12, z], BOTTLE, 0.065, 0.36, 8, [0.06, 0.28, 0.14]);
+    b.lathe([x, y - 0.05, z], [1, 0, 1, 1], 0.067, 0.09, 8, CREAM);
+    b.lathe([x, y + 0.15, z], [1, 0, 1, 1, 0, 1], 0.026, 0.1, 8, GOLD);
+    puffs(
+      [[0, 0.29, 0.025], [-0.03, 0.33, 0.02], [0.03, 0.34, 0.018], [
+        0.01,
+        0.39,
+        0.02,
+      ]],
+      0.05,
+      [1, 0.95, 0.7],
+    );
+  } else {
+    b.lathe([x, y - 0.02, z], CAN, 0.06, 0.2, 8, CAN_BLUE);
+    b.lathe([x, y + 0.18, z], [1, 0, 0, 0.1], 0.06, 0.02, 8, CAN_TOP);
+  }
 }
 
 const COATS: readonly Vec3[] = [
