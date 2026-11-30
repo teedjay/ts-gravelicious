@@ -337,9 +337,10 @@ const winter = (): Scenery => {
   return {
     name: "Norwegian winter",
     winter: true,
-    // Packed snow, sanded brown in the wheel tracks, so the road stands out.
-    gravel: [0.74, 0.68, 0.64],
-    center: [0.9, 0.9, 0.94],
+    // Packed snow with a little sand in the wheel tracks: whiter than the
+    // gravel of summer, but greyer than the snowy single tracks.
+    gravel: [0.81, 0.79, 0.8],
+    center: [0.94, 0.95, 0.99],
     dirt: [0.66, 0.72, 0.86],
     verge: [[0.9, 0.93, 1], [0.86, 0.9, 0.98]],
     ground: [[0.97, 0.98, 1], [0.9, 0.93, 0.99]],
