@@ -35,6 +35,7 @@ import {
   playStruck,
   playTempleBell,
   playThud,
+  playTurboLost,
   type SlideSound,
   startBrake,
   startSlide,
@@ -320,6 +321,7 @@ const CONFETTI_COLORS = [
 const FIRE_AFTER = 5; // seconds after the finish until FIRE moves on
 const SKIDS = ["SKRRRT!", "SCREEECH!", "SKIDDD!", "ERRRK!"];
 const SPARKS_PER_SECOND = 28;
+const TURBO_LOST_MS = 700; // the drink shrinks and fades when the turbo is lost
 /**
  * The turbo drink of each theme: its look (the can's data-drink), its label,
  * what rises from it, how many per second, and how wide its mouth is (0..1).
@@ -1006,6 +1008,35 @@ async function start(): Promise<void> {
     }
   }
 
+  /**
+   * The turbo runs out or spills: a power-down sound, and the drink shrinks
+   * and fades in the corner.
+   */
+  function loseTurbo(now: number): void {
+    try {
+      if (audio) playTurboLost(audio);
+    } catch (error) {
+      console.warn("Audio unavailable:", error);
+    }
+    if (turboCan.hidden || now < canLands) return;
+    const box = turboCan.getBoundingClientRect();
+    const ghost = turboCan.cloneNode(true);
+    if (!(ghost instanceof HTMLElement)) return;
+    ghost.removeAttribute("id");
+    Object.assign(ghost.style, {
+      left: `${box.left}px`,
+      top: `${box.top}px`,
+      margin: "0",
+    });
+    document.body.append(ghost);
+    ghost.animate([
+      { transform: "scale(1) rotate(0)", opacity: 1 },
+      { transform: "scale(1.12) rotate(-6deg)", opacity: 1, offset: 0.15 },
+      { transform: "scale(0.15) rotate(20deg)", opacity: 0 },
+    ], { duration: TURBO_LOST_MS, easing: "ease-in" }).onfinish = () =>
+      ghost.remove();
+  }
+
   /** A fan's BlueCow spins up into the corner, where it drains with the turbo. */
   function flyCan(state: FrameState, index: number, now: number): void {
     const pose = state.poses[FIRST_RUNNER + index];
@@ -1082,6 +1113,9 @@ async function start(): Promise<void> {
     bark(Math.min(dt, 0.1), now);
     moveBubbles(state, now);
     if (title > 0) decorateLogo(state, now);
+    if (ride.turbo <= 0 && before.turbo > 0 && !ride.finished) {
+      loseTurbo(now);
+    }
     turboCan.hidden = ride.turbo <= 0 || now < canLands;
     document.body.classList.toggle("turbo", ride.turbo > 0);
     turboFill.style.height = `${ride.turbo / TURBO_SECONDS * 100}%`;

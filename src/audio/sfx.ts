@@ -922,6 +922,36 @@ export function startTurbo(bus: AudioBus): () => void {
   };
 }
 
+/**
+ * The turbo is gone: a power-down that slides from a buzz to a low growl, with
+ * a wobble that widens as it sinks and a puff of air going out of it.
+ */
+export function playTurboLost(bus: AudioBus): void {
+  const { context } = bus;
+  const now = context.currentTime;
+  const out = place(bus, 0, 0.5);
+  const tone = new OscillatorNode(context, { type: "sawtooth" });
+  tone.frequency.setValueAtTime(740, now);
+  tone.frequency.exponentialRampToValueAtTime(70, now + 0.75);
+  const wobble = new OscillatorNode(context, { frequency: 9 });
+  const wobbleDepth = new GainNode(context, { gain: 0 });
+  wobbleDepth.gain.linearRampToValueAtTime(40, now + 0.75);
+  wobble.connect(wobbleDepth).connect(tone.frequency);
+  const muffle = new BiquadFilterNode(context, { type: "lowpass", Q: 6 });
+  muffle.frequency.setValueAtTime(3200, now);
+  muffle.frequency.exponentialRampToValueAtTime(260, now + 0.8);
+  tone.connect(muffle).connect(envelope(context, out, now, 0.01, 0.45, 0.35));
+  const air = new AudioBufferSourceNode(context, { buffer: noiseOf(context) });
+  const hiss = new BiquadFilterNode(context, { type: "bandpass", Q: 1.5 });
+  hiss.frequency.setValueAtTime(4000, now);
+  hiss.frequency.exponentialRampToValueAtTime(600, now + 0.6);
+  air.connect(hiss).connect(envelope(context, out, now, 0.02, 0.1, 0.5, 0.5));
+  for (const node of [tone, wobble, air]) {
+    node.start(now);
+    node.stop(now + 0.9);
+  }
+}
+
 /** A braking sound that follows the bike; see startBrake. */
 export interface BrakeSound {
   /** Speed in m/s; a skid squeals harder. */
