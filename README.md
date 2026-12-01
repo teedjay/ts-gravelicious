@@ -8,6 +8,14 @@ It is also a minimalist WebGPU game in the making. The current milestone is a
 graybox: a procedurally generated mountain with several routes to ride, in plain
 shapes. See [DESIGN.md](DESIGN.md) for the plan.
 
+[![The title screen](screenshots/title.png)](screenshots/title.png)
+
+<p>
+  <a href="screenshots/gravel-road.png"><img src="screenshots/gravel-road.png" width="32%" alt="Racing down the gravel road" /></a>
+  <a href="screenshots/forest-track.png"><img src="screenshots/forest-track.png" width="32%" alt="A single track through the forest" /></a>
+  <a href="screenshots/finish.png"><img src="screenshots/finish.png" width="32%" alt="Confetti at the finish" /></a>
+</p>
+
 ## One thing to install
 
 **[Deno](https://deno.com) is the only tool you need to install to build the
